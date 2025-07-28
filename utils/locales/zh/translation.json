@@ -1,0 +1,106 @@
+{
+  "general": {
+    "newChat": "新对话",
+    "chatHistory": "对话历史",
+    "thinking": "思考中...",
+    "model": "模型",
+    "selectModel": "选择模型",
+    "oracles": "添加数据源获取实时信息",
+    "selectOracles": "选择数据源...",
+    "oraclesSelected": "已选择 {{count}} 个数据源",
+    "noOraclesUsed": "未使用数据源",
+    "darkMode": "深色模式",
+    "lightMode": "浅色模式",
+    "settings": "设置",
+    "send": "发送",
+    "aiChat": "AI 对话"
+  },
+  "userBalance": {
+    "accountBalance": "账户余额",
+    "billingPeriod": "{{startDate}} - {{endDate}}",
+    "used": "已使用: {{amount}}",
+    "availableCredits": "已使用可用额度的 {{percent}}%",
+    "freeCredits": "免费额度",
+    "paidCredits": "付费额度",
+    "lowBalanceWarning": "您的余额不足。请考虑添加更多额度以避免服务中断。",
+    "addMoreCredits": "添加额度",
+    "lastUpdated": "最后更新时间: {{time}}"
+  },
+  "tokenUsage": {
+    "tokenUsage": "令牌使用量",
+    "input": "输入",
+    "output": "输出",
+    "total": "总计",
+    "estimatedCost": "估计费用: {{cost}}"
+  },
+  "oracles": {
+    "webSearch": "网络搜索",
+    "webSearchDesc": "搜索互联网获取最新信息",
+    "codeInterpreter": "代码解释器",
+    "codeInterpreterDesc": "执行并分析多种语言的代码",
+    "stockData": "股票数据",
+    "stockDataDesc": "获取实时金融市场信息",
+    "weather": "天气",
+    "weatherDesc": "获取当前天气状况和预报"
+  },
+  "models": {
+    "deepseek": "DeepSeek-R1",
+    "deepseekDesc": "高级推理和问题解决能力",
+    "llama": "Llama-3-70B-Instruct",
+    "llamaDesc": "Meta的最强大开源模型",
+    "premium": "高级版"
+  },
+  "chatHistory": {
+    "title": "对话历史",
+    "saveLocallyLabel": "本地保存历史记录",
+    "enabled": "已启用",
+    "disabled": "已禁用",
+    "newConversation": "新对话", 
+    "untitledConversation": "未命名对话",
+    "emptyConversation": "空对话",
+    "noSavedConversations": "未找到保存的对话",
+    "tryDifferentSearch": "尝试其他搜索词",
+    "searchConversations": "搜索对话...",
+    "exportAsJSON": "导出为JSON",
+    "exportAsText": "导出为文本",
+    "deleteConversation": "删除对话",
+    "clearAllHistory": "清除所有历史记录",
+    "privacyTitle": "仅本地存储",
+    "privacyMessage": "根据我们的零数据保留政策，所有聊天历史仅存储在您的设备上。我们绝不会在服务器上存储您的对话。",
+    "clearConfirmation": "您确定要清除所有历史记录吗？此操作无法撤消。",
+    "exportSuccessful": "历史记录导出成功",
+    "clearSuccessful": "所有历史记录已清除"
+  },
+  "language": {
+    "language": "语言",
+    "english": "English",
+    "chinese": "中文",
+    "selectLanguage": "选择语言",
+    "availableLanguages": "可用语言",
+    "currentLanguage": "当前语言：{{language}}"
+  },
+  "chatInterface": {
+    "readyToChat": "模型测试平台",
+    "selectModelPrompt": "此聊天页面用于测试NLP模型和数据源的组合。选择不同的组合，了解它们如何增强AI在各种任务中的能力。",
+    "modelDropdownPlaceholder": "选择模型",
+    "typeMessage": "输入您的消息...",
+    "sampleQuestions": {
+      "modelComparison": "哪种模型最适合解决数学问题？",
+      "oracleCapabilities": "结合网络搜索和代码解释器数据源，我可以完成什么任务？"
+    }
+  },
+  "months": {
+    "january": "1月",
+    "february": "2月",
+    "march": "3月",
+    "april": "4月",
+    "may": "5月",
+    "june": "6月",
+    "july": "7月",
+    "august": "8月",
+    "september": "9月",
+    "october": "10月",
+    "november": "11月",
+    "december": "12月"
+  }
+} 

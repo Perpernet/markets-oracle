@@ -1,0 +1,40 @@
+/* Add this to your global CSS or create a new CSS module */
+.language-dropdown-enter {
+  opacity: 0;
+  transform: translateY(-5px);
+}
+
+.language-dropdown-enter-active {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 150ms, transform 150ms;
+}
+
+.language-dropdown-exit {
+  opacity: 1;
+}
+
+.language-dropdown-exit-active {
+  opacity: 0;
+  transform: translateY(-5px);
+  transition: opacity 150ms, transform 150ms;
+}
+
+.language-option {
+  transition: background-color 150ms;
+}
+
+.language-option:hover {
+  transition: background-color 0ms;
+}
+
+/* Current language indicator animation */
+@keyframes pulse {
+  0% { opacity: 0.8; }
+  50% { opacity: 1; }
+  100% { opacity: 0.8; }
+}
+
+.current-language-indicator {
+  animation: pulse 2s infinite ease-in-out;
+} 

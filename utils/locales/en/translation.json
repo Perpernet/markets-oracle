@@ -1,0 +1,106 @@
+{
+  "general": {
+    "newChat": "New Chat",
+    "chatHistory": "Chat History",
+    "thinking": "Thinking...",
+    "model": "Model",
+    "selectModel": "Select a model",
+    "oracles": "Add oracles to access real-world data",
+    "selectOracles": "Select oracles...",
+    "oraclesSelected": "{{count}} oracle(s) selected",
+    "noOraclesUsed": "No oracles used",
+    "darkMode": "Dark Mode",
+    "lightMode": "Light Mode",
+    "settings": "Settings",
+    "send": "Send",
+    "aiChat": "AI Chat"
+  },
+  "userBalance": {
+    "accountBalance": "Account Balance",
+    "billingPeriod": "{{startDate}} - {{endDate}}",
+    "used": "Used: {{amount}}",
+    "availableCredits": "{{percent}}% of available credits",
+    "freeCredits": "Free Credits",
+    "paidCredits": "Paid Credits",
+    "lowBalanceWarning": "Your balance is running low. Consider adding more credits to avoid service interruption.",
+    "addMoreCredits": "Add More Credits",
+    "lastUpdated": "Last updated: {{time}}"
+  },
+  "tokenUsage": {
+    "tokenUsage": "Token Usage",
+    "input": "Input",
+    "output": "Output",
+    "total": "Total",
+    "estimatedCost": "Estimated Cost: {{cost}}"
+  },
+  "oracles": {
+    "webSearch": "Web Search",
+    "webSearchDesc": "Search the internet for up-to-date information",
+    "codeInterpreter": "Code Interpreter",
+    "codeInterpreterDesc": "Execute and analyze code in multiple languages",
+    "stockData": "Stock Data",
+    "stockDataDesc": "Access real-time financial market information",
+    "weather": "Weather",
+    "weatherDesc": "Get current weather conditions and forecasts"
+  },
+  "models": {
+    "deepseek": "DeepSeek-R1",
+    "deepseekDesc": "Advanced reasoning and problem-solving capabilities",
+    "llama": "Llama-3-70B-Instruct",
+    "llamaDesc": "Meta's most capable open model",
+    "premium": "Premium"
+  },
+  "chatHistory": {
+    "title": "Chat History",
+    "saveLocallyLabel": "Save history locally",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "newConversation": "New Conversation", 
+    "untitledConversation": "Untitled Conversation",
+    "emptyConversation": "Empty conversation",
+    "noSavedConversations": "No saved conversations found",
+    "tryDifferentSearch": "Try a different search term",
+    "searchConversations": "Search conversations...",
+    "exportAsJSON": "Export as JSON",
+    "exportAsText": "Export as Text",
+    "deleteConversation": "Delete conversation",
+    "clearAllHistory": "Clear All History",
+    "privacyTitle": "Local Storage Only",
+    "privacyMessage": "All chat history is stored only on your device following our Zero Data Retention policy. We never store your conversations on our servers.",
+    "clearConfirmation": "Are you sure you want to clear all history? This cannot be undone.",
+    "exportSuccessful": "History exported successfully",
+    "clearSuccessful": "All history cleared"
+  },
+  "language": {
+    "language": "Language",
+    "english": "English",
+    "chinese": "中文",
+    "selectLanguage": "Select language",
+    "availableLanguages": "Available languages",
+    "currentLanguage": "Current language: {{language}}"
+  },
+  "chatInterface": {
+    "readyToChat": "Model Testing Platform",
+    "selectModelPrompt": "This chat page is for testing combinations of NLP models and oracles. Select different combinations to see how they enhance AI capabilities for various tasks.",
+    "modelDropdownPlaceholder": "Select a model",
+    "typeMessage": "Type your message here...",
+    "sampleQuestions": {
+      "modelComparison": "Which model is best for solving mathematical problems?",
+      "oracleCapabilities": "What can I accomplish by combining web search and code interpreter oracles?"
+    }
+  },
+  "months": {
+    "january": "January",
+    "february": "February",
+    "march": "March",
+    "april": "April",
+    "may": "May",
+    "june": "June",
+    "july": "July",
+    "august": "August",
+    "september": "September",
+    "october": "October",
+    "november": "November",
+    "december": "December"
+  }
+} 

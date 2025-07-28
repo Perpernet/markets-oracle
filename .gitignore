@@ -1,0 +1,34 @@
+# Node modules
+node_modules/
+
+# Next.js build output
+.next/
+
+# Local env files
+.env*
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# IDE files
+.vscode/
+.idea/
+
+# Python venv
+backend/backend_chat_application/home/ubuntu/backend/venv/
+
+# Archives
+*.zip
+*.rar
+
+# Misc
+*.swp
+*.swo
+
+backend/
+logs/
+
