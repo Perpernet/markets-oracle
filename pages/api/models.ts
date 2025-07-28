@@ -64,9 +64,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Fetch ALL models from IO.NET API
     let ioNetModels: any[] = [];
     try {
+      // Check for API token before making the request
+      if (!process.env.IO_NET_API_TOKEN) {
+        throw new Error('IO_NET_API_TOKEN is not set');
+      }
+
       const response = await fetch('https://api.intelligence.io.solutions/api/v1/models', {
         headers: {
-          'Authorization': `Bearer ${process.env.IO_NET_API_TOKEN || throw new Error('IO_NET_API_TOKEN is not set')}`
+          'Authorization': `Bearer ${process.env.IO_NET_API_TOKEN}`
         }
       });
 

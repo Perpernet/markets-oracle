@@ -390,8 +390,9 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
         throw new Error(`HTTP ${response.status}: ${response.statusText} - ${errorText.substring(0, 200)}`);
       }
 
-      // Initialize assistantContent outside both blocks
+      // Initialize assistantContent and responseData outside both blocks
       let assistantContent = '';
+      let responseData: any = null;
       
       // Check if response is streaming (SSE) or JSON
       const contentType = response.headers.get('content-type');

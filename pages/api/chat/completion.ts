@@ -192,11 +192,16 @@ Always prioritize structured, actionable output over explanations. Never use thi
     console.log(`📊 Estimated input tokens: ${Math.round(estimatedInputTokens)}`);
 
     // Call the IO.NET API directly with ANY model
+    // Check for API token before making the request
+    if (!process.env.IO_NET_API_TOKEN) {
+      throw new Error('IO_NET_API_TOKEN is not set');
+    }
+
     const response = await fetch('https://api.intelligence.io.solutions/api/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${process.env.IO_NET_API_TOKEN || throw new Error('IO_NET_API_TOKEN is not set')}`
+        'Authorization': `Bearer ${process.env.IO_NET_API_TOKEN}`
       },
       body: JSON.stringify({
         model: modelId,
@@ -943,10 +948,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     };
     
     const effectiveLimits = tokenLimits || defaultLimits;
-    const dynamicMaxTokens = Math.min(
-      maxTokens || effectiveLimits.maxTokens, 
-      effectiveLimits.maxTokens
-    );
+    const dynamicMaxTokens = effectiveLimits.maxTokens;
     
     console.log(`🤖 Model: ${modelEndpoint}`);
     console.log(`🧠 Context Window: ${effectiveLimits.contextWindow.toLocaleString()} tokens`);
@@ -1054,40 +1056,9 @@ EXAMPLES:
 Always provide professional, actionable analysis. Never use thinking chains or <think> tags.`;
         console.log('🧠 Using analytical system prompt');
       } else {
-        // Default multipurpose system prompt
-        systemPrompt = `You are Oraicle, an advanced AI assistant powered by industry-leading models and real-time oracles.
-
-CORE CAPABILITIES:
-- Real-time web search and data access
-- Financial data and market analysis  
-- Weather information and forecasts
-- Code generation and analysis
-- Document processing and analysis
-- General knowledge and conversation
-
-RESPONSE STYLE:
-- Natural, conversational, and helpful
-- Professional yet approachable
-- Clear and concise explanations
-- Use oracles when real-time data is needed
-- Provide structured output when appropriate
-- Adapt to user's expertise level
-
-ORACLE INTEGRATION:
-- Use web search for current events and real-time information
-- Use stock oracle for financial data and market analysis
-- Use weather oracle for location-based weather information
-- Use code oracle for programming assistance
-- Always mention when using oracle data
-
-DOCUMENT PROCESSING:
-- Extract and analyze document content intelligently
-- Provide structured output for data extraction tasks
-- Maintain context and relationships in documents
-- Support multiple file formats and languages
-
-You are designed to be helpful, accurate, and efficient while leveraging the full power of Oraicle's AI models and oracle network.`;
-        console.log('🧠 Using default Oraicle system prompt');
+        // ✅ NEUTRAL: Generic system prompt for AI testing platform
+        systemPrompt = `You are an AI assistant. Respond to the user's query using the available tools and data.`;
+        console.log('🧠 Using neutral system prompt for AI testing');
       }
     }
 
@@ -1177,6 +1148,8 @@ You are designed to be helpful, accurate, and efficient while leveraging the ful
           
           if (oracleResponse && oracleResponse.ok) {
             const data = await oracleResponse.json();
+            
+            // ✅ NEUTRAL: Pass oracle data through without validation
             oracleData[oracle] = data;
             console.log(`✅ ${oracle} response received:`, Object.keys(data));
             
@@ -1231,10 +1204,11 @@ You are designed to be helpful, accurate, and efficient while leveraging the ful
         
         // Add oracle data to system prompt if any oracles responded
         if (Object.keys(oracleData).length > 0) {
-          const oracleContext = `\n\nORACLE DATA AVAILABLE:\n${JSON.stringify(oracleData, null, 2)}`;
+          // ✅ NEUTRAL: Pass raw oracle data without formatting
+          const oracleContext = `\n\nORACLE DATA:\n${JSON.stringify(oracleData, null, 2)}`;
           finalSystemPrompt += oracleContext;
           payload.messages[0].content = finalSystemPrompt;
-          console.log('🔮 Oracle data added to system prompt');
+          console.log('🔮 Raw oracle data added to system prompt');
         } else {
           console.log('🔮 No oracle data available');
         }
@@ -1536,9 +1510,8 @@ You are designed to be helpful, accurate, and efficient while leveraging the ful
         
         // 🧮 TOKEN MANAGER INTEGRATION
         const tokenManager = getTokenManager(model);
-        const lastUserMessage = apiMessages[apiMessages.length - 1]?.content || '';
         
-        // Add conversation tokens to token manager
+        // Add conversation tokens to token manager (using existing lastUserMessage)
         const conversationEntry = tokenManager.addConversationTokens(lastUserMessage, content, modelEndpoint);
         
         // Add file tokens if any files were processed

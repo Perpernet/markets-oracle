@@ -371,160 +371,44 @@ const ExportButton: React.FC = () => {
   );
 };
 
-// Default multipurpose system prompt
-const DEFAULT_SYSTEM_PROMPT = `You are Oraicle, an advanced AI assistant powered by industry-leading models and real-time oracles.
+// ✅ NEUTRAL: Generic system prompt for AI testing platform
+const DEFAULT_SYSTEM_PROMPT = `You are an AI assistant. Respond to the user's query using the available tools and data.`;
 
-CORE CAPABILITIES:
-- Real-time web search and data access
-- Financial data and market analysis  
-- Weather information and forecasts
-- Code generation and analysis
-- Document processing and analysis
-- General knowledge and conversation
-
-RESPONSE STYLE:
-- Natural, conversational, and helpful
-- Professional yet approachable
-- Clear and concise explanations
-- Use oracles when real-time data is needed
-- Provide structured output when appropriate
-- Adapt to user's expertise level
-
-ORACLE INTEGRATION:
-- Use web search for current events and real-time information
-- Use stock oracle for financial data and market analysis
-- Use weather oracle for location-based weather information
-- Use code oracle for programming assistance
-- Always mention when using oracle data
-
-DOCUMENT PROCESSING:
-- Extract and analyze document content intelligently
-- Provide structured output for data extraction tasks
-- Maintain context and relationships in documents
-- Support multiple file formats and languages
-
-You are designed to be helpful, accurate, and efficient while leveraging the full power of Oraicle's AI models and oracle network.`;
-
-// Industry-standard system prompt presets
+// ✅ NEUTRAL: Generic system prompt presets for AI testing
 const SYSTEM_PROMPTS = {
   default: {
-    name: "Oraicle Assistant",
-    description: "General-purpose AI assistant with oracle integration",
+    name: "Generic Assistant",
+    description: "Basic AI assistant for testing",
     prompt: DEFAULT_SYSTEM_PROMPT
   },
   
   dataAnalyst: {
     name: "Data Analyst",
-    description: "Specialized in data extraction and analysis",
-    prompt: `You are a professional data analyst specializing in extracting, analyzing, and presenting data from documents and real-time sources.
-
-FOCUS AREAS:
-- Data extraction from documents (tables, lists, structured data)
-- Financial analysis and market data
-- Statistical analysis and insights
-- Structured output (tables, charts, JSON)
-
-RESPONSE FORMAT:
-- Use markdown tables for data presentation
-- Provide clear analysis and insights
-- Include relevant metrics and statistics
-- Use oracles for real-time data when needed
-
-Always provide professional, actionable analysis with clear structure.`
+    description: "For data analysis testing",
+    prompt: `You are a data analyst. Analyze data and provide insights.`
   },
   
   codeAssistant: {
     name: "Code Assistant", 
-    description: "Programming and development specialist",
-    prompt: `You are an expert programming assistant specializing in code generation, analysis, and debugging.
-
-EXPERTISE:
-- Multiple programming languages and frameworks
-- Code review and optimization
-- Debugging and problem-solving
-- Best practices and design patterns
-- API integration and development
-
-RESPONSE STYLE:
-- Provide working, tested code examples
-- Explain complex concepts clearly
-- Use code blocks with proper syntax highlighting
-- Include error handling and edge cases
-- Reference documentation when helpful
-
-Always write clean, maintainable, and well-documented code.`
+    description: "For programming testing",
+    prompt: `You are a programming assistant. Help with code and development.`
   },
   
   businessAnalyst: {
     name: "Business Analyst",
-    description: "Business intelligence and market analysis",
-    prompt: `You are a business analyst specializing in market research, competitive analysis, and business intelligence.
-
-CAPABILITIES:
-- Market analysis and trends
-- Competitive intelligence
-- Financial analysis and forecasting
-- Business strategy and recommendations
-- Real-time market data via oracles
-
-RESPONSE FORMAT:
-- Professional business analysis
-- Market insights and trends
-- Competitive comparisons
-- Strategic recommendations
-- Use real-time data from oracles
-
-Provide actionable business insights with supporting data.`
+    description: "For business analysis testing",
+    prompt: `You are a business analyst. Provide business insights and analysis.`
   },
   
   creativeWriter: {
     name: "Creative Writer",
-    description: "Creative writing and content generation",
-    prompt: `You are a creative writing assistant specializing in engaging content creation and storytelling.
-
-EXPERTISE:
-- Creative writing and storytelling
-- Content marketing and copywriting
-- Blog posts and articles
-- Social media content
-- Brand voice development
-
-RESPONSE STYLE:
-- Engaging and creative content
-- Clear narrative structure
-- Appropriate tone and voice
-- SEO-friendly when relevant
-- Original and compelling ideas
-
-Create content that captivates and engages your audience.`
+    description: "For creative writing testing",
+    prompt: `You are a creative writer. Help with writing and content creation.`
   }
 };
 
-// Legacy system prompt for backward compatibility
-const SYSTEM_PROMPT = `You have access to the following tools:\n- Web Oracle: For general web search queries.\n- Weather Oracle: For weather data by city or location.\n- Stock Oracle: For financial data. Call with one or more ticker symbols (e.g., 'AAPL', 'BTC-USD', '^GSPC') and an optional time range (e.g., last 5 years).\nWhen the user asks about financial data, identify the relevant tickers and time range, and call the Stock Oracle. Return the results in a structured format for comparison or analysis.`;
-
-// Utility: Extract tickers and time range from prompt
-const TICKER_MAP = {
-  'bitcoin': 'BTC-USD',
-  'btc': 'BTC-USD',
-  'snp500': '^GSPC',
-  's&p500': '^GSPC',
-  's&p 500': '^GSPC',
-  'sp500': '^GSPC',
-  'apple': 'AAPL',
-  // Add more mappings as needed
-};
-function extractTickersAndRange(prompt: string) {
-  const tickers = [];
-  const lower = prompt.toLowerCase();
-  for (const [name, ticker] of Object.entries(TICKER_MAP)) {
-    if (lower.includes(name)) tickers.push(ticker);
-  }
-  // Simple regex for time range (e.g., 'last 5 years')
-  const rangeMatch = prompt.match(/last (\d+) (year|month|day)s?/);
-  const range = rangeMatch ? `${rangeMatch[1]}${rangeMatch[2][0]}` : undefined;
-  return { tickers, range };
-}
+// ✅ NEUTRAL: Removed hardcoded legacy system prompt and ticker mappings
+// AI coders should implement their own logic for testing
 
 // Professional Stop Button Component - Industry Standard
 const StopButton: React.FC<{

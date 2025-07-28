@@ -12,6 +12,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({ error: 'Query is required' });
   }
 
+  // ✅ NEUTRAL: Pass query through without preprocessing
+  // No hardcoded query manipulation - let AI coders test their own logic
+  const processedQuery = query.trim();
+  console.log('🔍 Query passed through without preprocessing:', processedQuery);
+
   try {
     if (!process.env.BRAVE_SEARCH_API_KEY) {
       console.warn('❌ Brave Search API key not configured, returning mock data');
@@ -36,13 +41,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       });
     }
 
-    console.log('🔍 Web Search Query:', query);
+    console.log('🔍 Web Search Query:', processedQuery);
     console.log('🔑 Using Brave Search API key:', process.env.BRAVE_SEARCH_API_KEY ? 'CONFIGURED' : 'NOT CONFIGURED');
     
     const response = await axios.get('https://api.search.brave.com/res/v1/web/search', {
       params: {
-        q: query,
-        count: 5
+        q: processedQuery,
+        count: 10 // Increased count for better results
       },
       headers: {
         'Accept': 'application/json',
