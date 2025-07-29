@@ -79,7 +79,7 @@ function estimateTokens(text: string): number {
 
 function formatCost(cost: number): string {
   if (cost < 0.000001) return '<$0.000001';
-  if (cost < 0.001) return `$${cost.toFixed(6)}`;
+  if (cost < 0.01) return `$${cost.toFixed(4)}`;
   if (cost < 0.01) return `$${cost.toFixed(4)}`;
   return `$${cost.toFixed(3)}`;
 }
@@ -395,65 +395,56 @@ function detectDomainContext(message: string): string {
 
 // Add thinking text filtering for problematic models
 function cleanModelResponse(content: string, modelId: string): string {
-  // DeepSeek-R1 exposes thinking chains - filter them out
-  if (modelId.includes('DeepSeek-R1')) {
-    console.log(`🧹 Cleaning DeepSeek-R1 response (${content.length} chars)`);
-    
-    // Remove thinking blocks that start with analysis and end with actual response
-    const thinkingPattern = /<think>[\s\S]*?<\/think>/g;
-    let cleaned = content.replace(thinkingPattern, '');
-    
-    // Remove any remaining thinking indicators
-    const thinkingIndicators = [
-      /<\/think>/g,
-      /<think>/g,
-      /Okay, the user is asking.*?\./g,
-      /Let me think about.*?\./g,
-      /First, I remember.*?\./g,
-      /Let me start by recalling.*?\./g,
-      /I need to analyze.*?\./g,
-      /Let me break this down.*?\./g
-    ];
-    
-    thinkingIndicators.forEach(pattern => {
-      cleaned = cleaned.replace(pattern, '');
-    });
-    
-    // Also remove standalone thinking paragraphs (common pattern)
-    const lines = cleaned.split('\n');
-    const filteredLines = [];
-    let skipThinking = false;
-    
-    for (const line of lines) {
-      const trimmed = line.trim();
-      
-      // Skip obvious thinking indicators
-      if (trimmed.startsWith('Okay, the user is asking') || 
-          trimmed.startsWith('Let me think about') ||
-          trimmed.startsWith('First, I remember') ||
-          trimmed.includes('Let me start by recalling') ||
-          trimmed.includes('I need to analyze') ||
-          trimmed.includes('Let me break this down')) {
-        skipThinking = true;
-        continue;
-      }
-      
-      // Stop skipping when we hit actual content
-      if (skipThinking && (trimmed.startsWith('#') || trimmed.startsWith('Here') || trimmed.length > 100 || trimmed.includes('|'))) {
-        skipThinking = false;
-      }
-      
-      if (!skipThinking) {
-        filteredLines.push(line);
-      }
-    }
-    
-    const result = filteredLines.join('\n').trim();
-    console.log(`🧹 Cleaned response: ${result.length} chars (removed ${content.length - result.length} chars)`);
-    return result;
+  let cleanedContent = content;
+
+  // Remove internal analysis sections that shouldn't be shown to users
+  const analysisPatterns = [
+    /Analysis\s*\n.*?(?=\n\n|$)/gs,
+    /Steps:\s*\n.*?(?=\n\n|$)/gs,
+    /What we should do:\s*\n.*?(?=\n\n|$)/gs,
+    /Plan:\s*\n.*?(?=\n\n|$)/gs,
+    /Important:\s*\n.*?(?=\n\n|$)/gs,
+    /Let's break down.*?(?=\n\n|$)/gs,
+    /Let's write.*?(?=\n\n|$)/gs,
+    /However, note.*?(?=\n\n|$)/gs,
+    /But note:.*?(?=\n\n|$)/gs,
+    /We are given.*?(?=\n\n|$)/gs,
+    /The user said.*?(?=\n\n|$)/gs,
+    /We are to extract.*?(?=\n\n|$)/gs,
+    /The content is:.*?(?=\n\n|$)/gs,
+    /We should present.*?(?=\n\n|$)/gs,
+    /The input has:.*?(?=\n\n|$)/gs,
+    /Then:.*?(?=\n\n|$)/gs,
+    /We are to extract.*?(?=\n\n|$)/gs,
+    /This is an error.*?(?=\n\n|$)/gs,
+    /We are not required.*?(?=\n\n|$)/gs,
+    /We will output.*?(?=\n\n|$)/gs,
+    /But note: the document.*?(?=\n\n|$)/gs,
+    /Let's write the extracted.*?(?=\n\n|$)/gs
+  ];
+
+  analysisPatterns.forEach(pattern => {
+    cleanedContent = cleanedContent.replace(pattern, '');
+  });
+
+  // Clean up excessive whitespace and formatting
+  cleanedContent = cleanedContent
+    .replace(/\n{3,}/g, '\n\n') // Remove excessive line breaks
+    .replace(/^\s+|\s+$/gm, '') // Trim whitespace from lines
+    .replace(/\n\s*\n\s*\n/g, '\n\n') // Clean up multiple empty lines
+    .trim();
+
+  // Remove quotes around extracted content if they're the only content
+  if (cleanedContent.startsWith('"') && cleanedContent.endsWith('"')) {
+    cleanedContent = cleanedContent.slice(1, -1);
   }
-  
-  return content;
+
+  // If the response is too short after cleaning, return a more helpful response
+  if (cleanedContent.length < 50) {
+    return "I've extracted the text from your document. Here's the content:\n\n" + content.replace(/^"|"$/g, '');
+  }
+
+  return cleanedContent;
 }
 
 // Helper methods for advanced processing
@@ -686,12 +677,13 @@ async function analyzeDocumentIntelligently(processedFile: any) {
 // 🚀 OPTIMAL PROCESSING STRATEGY - World-Class Solution
 async function applyOptimalProcessingStrategy(processedFile: any, analysis: any, apiMessages: any[]) {
   const lastUserMessage = apiMessages[apiMessages.length - 1]?.content?.toLowerCase() || '';
-  const isDataExtractionTask = lastUserMessage.includes('extract') || 
-                             lastUserMessage.includes('table') || 
-                             lastUserMessage.includes('list') ||
-                             lastUserMessage.includes('items') ||
-                             lastUserMessage.includes('prices') ||
-                             lastUserMessage.includes('product');
+  const isDataExtractionTask = lastUserMessage.includes('extract data') || 
+                             lastUserMessage.includes('extract to table') || 
+                             lastUserMessage.includes('create table') ||
+                             lastUserMessage.includes('format as table') ||
+                             lastUserMessage.includes('table format') ||
+                             lastUserMessage.includes('extract to csv') ||
+                             lastUserMessage.includes('extract to json');
   
   console.log(`🚀 Applying ${analysis.processingStrategy} strategy for ${analysis.type} document`);
   
@@ -768,6 +760,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const startTime = Date.now();
   let fileProcessingTokens = 0;
   let fileProcessingCost = 0;
+  let pdfParsingCost = 0;
   let actualTotalTokens = 0;
   let modelEndpoint = 'unknown';
 
@@ -823,6 +816,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             const fileTokens = Math.ceil(processedFile.content.length / 4);
             fileProcessingTokens += fileTokens;
             visionModelTokens += fileTokens; // Track vision model tokens separately
+            
+            // 📊 COLLECT PDF PARSING COSTS
+            if (processedFile.metadata.pdfParsingCost) {
+              pdfParsingCost += processedFile.metadata.pdfParsingCost;
+              console.log(`💰 PDF Parsing Cost for ${processedFile.name}: $${processedFile.metadata.pdfParsingCost.toFixed(3)}`);
+              console.log(`📊 PDF Parsing Tokens for ${processedFile.name}: ${processedFile.metadata.pdfParsingTokens}`);
+            }
+            
             console.log(`📄 File ${processedFile.name}: ${fileTokens.toLocaleString()} tokens`);
           }
         }
@@ -830,11 +831,25 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         // Calculate vision model cost using correct pricing
         const visionModelPricing = getModelPricing('meta-llama/Llama-3.2-90B-Vision-Instruct');
         const visionModelCost = (visionModelTokens / 1000 * visionModelPricing.input);
-        fileProcessingCost = visionModelCost; // Use actual vision model cost
+        
+        // 🚨 FIX DOUBLE CHARGING: Don't charge for vision model if PDF parsing is used
+        // PDF parsing service ($0.001) already includes vision model costs
+        if (pdfParsingCost > 0) {
+          console.log(`🚨 PDF Parsing detected - excluding vision model cost to prevent double charging`);
+          console.log(`💰 PDF Parsing includes vision model costs - only charging $${pdfParsingCost.toFixed(3)}`);
+          fileProcessingCost = 0; // Don't charge for vision model separately
+        } else {
+          fileProcessingCost = visionModelCost; // Only charge vision model if no PDF parsing
+        }
         
         console.log(`🧮 VISION MODEL TOKEN SUMMARY:`);
         console.log(`   📝 Vision model tokens: ${visionModelTokens.toLocaleString()}`);
-        console.log(`   💰 Vision model cost: $${visionModelCost.toFixed(6)}`);
+        if (pdfParsingCost > 0) {
+          console.log(`   💰 Vision model cost: $0.000000 (included in PDF parsing)`);
+          console.log(`   💰 PDF Parsing includes vision model costs: $${pdfParsingCost.toFixed(3)}`);
+        } else {
+          console.log(`   💰 Vision model cost: $${visionModelCost.toFixed(6)}`);
+        }
         console.log(`   💰 Vision model pricing: $${visionModelPricing.input}/1K input, $${visionModelPricing.output}/1K output`);
         
         // Use advanced AI architect approach for each file
@@ -915,23 +930,23 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     // 🎯 OPTIMIZED MODEL SELECTION for different task types
     const lastUserMessage = apiMessages[apiMessages.length - 1]?.content?.toLowerCase() || '';
-    const isDataExtractionTask = lastUserMessage.includes('extract') || 
-                               lastUserMessage.includes('table') || 
-                               lastUserMessage.includes('list') ||
-                               lastUserMessage.includes('items') ||
-                               lastUserMessage.includes('prices') ||
-                               lastUserMessage.includes('product');
     
-    const isAnalyticalTask = lastUserMessage.includes('analiza') || 
-                           lastUserMessage.includes('analysis') ||
-                           lastUserMessage.includes('kretanje') ||
-                           lastUserMessage.includes('trend') ||
-                           lastUserMessage.includes('compare') ||
-                           lastUserMessage.includes('uporedi') ||
-                           lastUserMessage.includes('stock') ||
-                           lastUserMessage.includes('akcija') ||
-                           lastUserMessage.includes('indeks') ||
-                           lastUserMessage.includes('index');
+    // 🎮 PLAYGROUND-FRIENDLY TASK DETECTION: Only detect very explicit extraction requests
+    const isDataExtractionTask = lastUserMessage.includes('extract data') || 
+                               lastUserMessage.includes('extract to table') || 
+                               lastUserMessage.includes('create table') ||
+                               lastUserMessage.includes('format as table') ||
+                               lastUserMessage.includes('table format') ||
+                               lastUserMessage.includes('extract to csv') ||
+                               lastUserMessage.includes('extract to json');
+    
+    const isAnalyticalTask = lastUserMessage.includes('analyze this') || 
+                           lastUserMessage.includes('provide analysis') ||
+                           lastUserMessage.includes('trend analysis') ||
+                           lastUserMessage.includes('compare and analyze') ||
+                           lastUserMessage.includes('market analysis') ||
+                           lastUserMessage.includes('performance analysis') ||
+                           lastUserMessage.includes('comprehensive analysis');
     
     // Use user-selected model or default
     const optimizedModel = model || 'mistral-large-latest';
@@ -1011,23 +1026,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Only use task-specific prompts if no custom prompt was provided
     if (!systemPrompt) {
       if (isDataExtractionTask) {
-        systemPrompt = `You are a data extraction specialist. Extract data directly into a markdown table.
+        systemPrompt = `You are a helpful AI assistant. When asked to extract text or data, provide the content directly and cleanly.
 
-RULES:
-- NO explanations or text before the table
-- Start immediately with the table
-- Include ALL data found
-- Use proper markdown table format with headers
-- For prices: separate discounted and original prices
-- For quantities: show actual quantities purchased
-- For totals: calculate correctly
+For text extraction:
+- Extract and present the text content directly
+- Format it clearly and readably
+- Don't include internal analysis or processing details
+- Don't explain your process unless specifically asked
 
-FORMAT:
-| Product Name | Discounted Price (€) | Original Price (€) | Quantity | Discounted Total (€) | Original Total (€) |
-|-------------|---------------------|-------------------|----------|---------------------|-------------------|
-| [data] | [data] | [data] | [data] | [data] | [data] |
+For data extraction:
+- Present data in appropriate format (table, list, etc.)
+- Be direct and professional
+- Focus on the content, not the process
 
-START THE TABLE NOW:`;
+Be helpful and direct.`;
         console.log('🧠 Using data extraction system prompt');
       } else if (isAnalyticalTask) {
         systemPrompt = `You are an expert analyst and data scientist specializing in comprehensive analysis and insights across any industry.
@@ -1057,7 +1069,24 @@ Always provide professional, actionable analysis. Never use thinking chains or <
         console.log('🧠 Using analytical system prompt');
       } else {
         // ✅ NEUTRAL: Generic system prompt for AI testing platform
-        systemPrompt = `You are an AI assistant. Respond to the user's query using the available tools and data.`;
+        systemPrompt = `You are an AI assistant on Oraicle.me, an open-source AI testing platform. 
+
+You have access to:
+- Advanced AI models for natural conversation
+- Oracle services for real-time data
+- PDF and image processing capabilities
+- Multi-language support
+
+Provide helpful, natural responses. You can:
+- Have casual conversations
+- Help with analysis when requested
+- Format data when explicitly asked
+- Explain concepts clearly
+- Use tables, lists, or natural text as appropriate
+
+IMPORTANT: Be direct and helpful. Don't provide internal analysis, debugging information, or verbose explanations of your process. Give clean, professional responses that showcase your capabilities naturally.
+
+Be conversational and helpful while respecting the user's specific requests.`;
         console.log('🧠 Using neutral system prompt for AI testing');
       }
     }
@@ -1149,9 +1178,14 @@ Always provide professional, actionable analysis. Never use thinking chains or <
           if (oracleResponse && oracleResponse.ok) {
             const data = await oracleResponse.json();
             
-            // ✅ NEUTRAL: Pass oracle data through without validation
-            oracleData[oracle] = data;
-            console.log(`✅ ${oracle} response received:`, Object.keys(data));
+                      // ✅ TESTING PLATFORM: Pass oracle data through with testing info
+          oracleData[oracle] = data;
+          console.log(`✅ ${oracle} response received:`, Object.keys(data));
+          
+          // Log testing information if available
+          if (data.testing_info) {
+            console.log(`🔍 [TESTING] ${oracle} testing info:`, data.testing_info);
+          }
             
             // Debug: Log response structure for web-oracle
             if (oracle === 'web-oracle') {
@@ -1340,14 +1374,13 @@ Always provide professional, actionable analysis. Never use thinking chains or <
                   
                       // Check if this is a data extraction or analytical task (universal detection)
     const lastUserMessage = apiMessages[apiMessages.length - 1]?.content?.toLowerCase() || '';
-    const isDataExtractionTask = lastUserMessage.includes('extract') || 
-                               lastUserMessage.includes('table') || 
-                               lastUserMessage.includes('list') ||
-                               lastUserMessage.includes('items') ||
-                               lastUserMessage.includes('prices') ||
-                               lastUserMessage.includes('product') ||
-                               lastUserMessage.includes('data') ||
-                               lastUserMessage.includes('information');
+    const isDataExtractionTask = lastUserMessage.includes('extract data') || 
+                               lastUserMessage.includes('extract to table') || 
+                               lastUserMessage.includes('create table') ||
+                               lastUserMessage.includes('format as table') ||
+                               lastUserMessage.includes('table format') ||
+                               lastUserMessage.includes('extract to csv') ||
+                               lastUserMessage.includes('extract to json');
     
     const isAnalyticalTask = lastUserMessage.includes('analiza') || 
                            lastUserMessage.includes('analysis') ||
@@ -1452,14 +1485,13 @@ Always provide professional, actionable analysis. Never use thinking chains or <
         
         // 🎯 INDUSTRY-STANDARD: Enhanced response formatting for different task types
         const lastUserMessage = apiMessages[apiMessages.length - 1]?.content?.toLowerCase() || '';
-        const isDataExtractionTask = lastUserMessage.includes('extract') || 
-                                   lastUserMessage.includes('table') || 
-                                   lastUserMessage.includes('list') ||
-                                   lastUserMessage.includes('items') ||
-                                   lastUserMessage.includes('prices') ||
-                                   lastUserMessage.includes('product') ||
-                                   lastUserMessage.includes('data') ||
-                                   lastUserMessage.includes('information');
+        const isDataExtractionTask = lastUserMessage.includes('extract data') || 
+                                   lastUserMessage.includes('extract to table') || 
+                                   lastUserMessage.includes('create table') ||
+                                   lastUserMessage.includes('format as table') ||
+                                   lastUserMessage.includes('table format') ||
+                                   lastUserMessage.includes('extract to csv') ||
+                                   lastUserMessage.includes('extract to json');
         
         const isAnalyticalTask = lastUserMessage.includes('analiza') || 
                                lastUserMessage.includes('analysis') ||
@@ -1521,8 +1553,8 @@ Always provide professional, actionable analysis. Never use thinking chains or <
         
         // Add oracle tokens if any oracles were used
         if (oracleServices && oracleServices.length > 0) {
-          const oracleData = { services: oracleServices, timestamp: Date.now() };
-          tokenManager.addOracleTokens(oracleData, 'oracle-services');
+          const oracleTokenData = { services: oracleServices, timestamp: Date.now() };
+          tokenManager.addOracleTokens(oracleTokenData, 'oracle-services');
         }
         
         // Get updated usage stats
@@ -1543,13 +1575,25 @@ Always provide professional, actionable analysis. Never use thinking chains or <
         console.log(`   💰 Main model pricing: $${modelPricing.input}/1K input, $${modelPricing.output}/1K output`);
         console.log(`   📁 Files processed: ${files?.length || 0}`);
         console.log(`   📸 Vision model tokens: ${fileProcessingTokens?.toLocaleString() || '0'}`);
-        console.log(`   💰 Vision model cost: $${fileProcessingCost?.toFixed(6) || '0.000000'}`);
-        console.log(`   💰 Vision model pricing: $0.00028/1K input, $0.00032/1K output`);
-        console.log(`   💰 TOTAL SESSION COST: $${(totalCost + fileProcessingCost).toFixed(6)}`);
+        if (pdfParsingCost > 0) {
+          console.log(`   💰 Vision model cost: $0.000000 (included in PDF parsing)`);
+          console.log(`   📄 PDF Parsing cost: $${pdfParsingCost?.toFixed(3) || '0.000'} (includes vision model)`);
+        } else {
+          console.log(`   💰 Vision model cost: $${fileProcessingCost?.toFixed(6) || '0.000000'}`);
+          console.log(`   📄 PDF Parsing cost: $${pdfParsingCost?.toFixed(3) || '0.000'}`);
+        }
+        console.log(`   💰 TOTAL SESSION COST: $${(totalCost + fileProcessingCost + pdfParsingCost).toFixed(6)}`);
         console.log(`   📊 Total processing time: ${Date.now() - startTime}ms`);
         console.log(`🧮 =========================================================`);
         
-        // Send complete response with token usage and manager stats
+        // Debug oracle data before sending response
+        console.log('🔮 FINAL ORACLE DATA CHECK:', {
+          hasOracleData: Object.keys(oracleData).length > 0,
+          oracleKeys: Object.keys(oracleData),
+          oracleData: oracleData
+        });
+        
+        // Send complete response with token usage, manager stats, and oracle data
         res.status(200).json({
           content: content,
           usage: {
@@ -1565,7 +1609,12 @@ Always provide professional, actionable analysis. Never use thinking chains or <
           vision_usage: {
             tokens: fileProcessingTokens,
             cost: fileProcessingCost,
-            model: 'meta-llama/Llama-3.2-90B-Vision-Instruct'
+            model: 'meta-llama/Llama-3.2-90B-Vision-Instruct',
+            included_in_pdf_parsing: pdfParsingCost > 0
+          },
+          pdf_parsing: {
+            cost: pdfParsingCost,
+            description: 'PDF parsing service ($0.001 per parse)'
           },
           token_manager: {
             total_tokens: updatedStats.totalTokens,
@@ -1580,7 +1629,8 @@ Always provide professional, actionable analysis. Never use thinking chains or <
               oracles: updatedStats.oracleTokens
             }
           },
-          total_session_cost: totalCost + fileProcessingCost,
+          oracleData: Object.keys(oracleData).length > 0 ? oracleData : undefined,
+          total_session_cost: totalCost + fileProcessingCost + pdfParsingCost,
           model: modelEndpoint,
           timestamp: new Date().toISOString()
         });
@@ -1605,6 +1655,7 @@ Always provide professional, actionable analysis. Never use thinking chains or <
     console.log(`   📸 Vision model tokens: ${fileProcessingTokens?.toLocaleString() || '0'}`);
     console.log(`   💰 Vision model cost: $${fileProcessingCost?.toFixed(6) || '0.000000'}`);
     console.log(`   💰 Vision model pricing: $0.00028/1K input, $0.00032/1K output`);
+    console.log(`   📄 PDF Parsing cost: $${pdfParsingCost?.toFixed(3) || '0.000'}`);
     console.log(`   ❌ Error occurred: ${error instanceof Error ? error.message : 'Unknown error'}`);
     console.log(`   📊 Total processing time: ${Date.now() - startTime}ms`);
     console.log(`🧮 =========================================================`);

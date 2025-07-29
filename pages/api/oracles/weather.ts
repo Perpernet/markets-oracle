@@ -151,11 +151,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
     // Extract and validate location
     const location = extractLocationFromQuery(query);
+    console.log('🌤️ [TESTING] Extracted location for WeatherAPI:', location);
+    
     if (!location || location.trim().length === 0) {
       return res.status(400).json({
         success: false,
         error: 'Could not extract location from query',
         suggestion: 'Please specify a location like "London", "New York", or "Tokyo"',
+        testing_info: {
+          received_query: query,
+          extracted_location: location,
+          issue: 'Empty or invalid location extracted',
+          expected_format: 'City, Country (e.g., "Bar, Montenegro")',
+          note: 'AI coders should implement their own location extraction logic'
+        },
         timestamp: new Date().toISOString()
       });
     }
@@ -213,11 +222,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const errorData = await response.text();
       console.error('❌ WeatherAPI error:', response.status, errorData);
       
-      // Provide helpful error messages
+      // Provide helpful error messages with testing context
       if (response.status === 401) {
         throw new Error('Weather API authentication failed');
       } else if (response.status === 400) {
-        throw new Error(`Invalid location "${location}" - please try a different location`);
+        console.log('🌤️ [TESTING] WeatherAPI rejected location:', location);
+        console.log('🌤️ [TESTING] This indicates the location format is invalid for WeatherAPI');
+        throw new Error(`Invalid location "${location}" - WeatherAPI could not understand this location format`);
       } else if (response.status === 403) {
         throw new Error('Weather API quota exceeded or access denied');
       } else {
@@ -252,9 +263,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       throw new Error('Failed to format weather data');
     }
 
-    // Return successful response
+    // Return successful response with testing information
     return res.status(200).json({
       data: weatherData,
+      testing_info: {
+        received_query: query,
+        extracted_location: location,
+        weather_api_response: 'Success',
+        note: 'Location extraction worked correctly for WeatherAPI',
+        debugging_tip: 'Check the server logs for detailed [TESTING] information'
+      },
       billing: {
         request_id: `oraicle_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         cost_usd: 0.005,
@@ -265,9 +283,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   } catch (error) {
     console.error('❌ Weather Oracle error:', error);
     
-    // Return error with fallback suggestions
+    // Return error with testing information
     return res.status(500).json({
       error: error instanceof Error ? error.message : 'Weather service error',
+      testing_info: {
+        received_query: req.body?.query || 'Unknown',
+        extracted_location: req.body?.query || 'Unknown',
+        issue: error instanceof Error ? error.message : 'Unknown error',
+        expected_format: 'City, Country (e.g., "Bar, Montenegro")',
+        note: 'AI coders should implement their own location extraction logic',
+        debugging_tip: 'Check the server logs for detailed [TESTING] information'
+      },
       billing: {
         request_id: `oraicle_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         cost_usd: 0,
@@ -295,9 +321,11 @@ export function determineWeatherType(query: string, options: any): string {
 }
 
 export function extractLocationFromQuery(query: string): string {
-  // ✅ NEUTRAL: Return the query as-is for AI coders to handle
+  // ✅ TESTING PLATFORM: Return the query as-is for AI coders to handle
   // No hardcoded location extraction - let AI coders test their own logic
-  console.log('🔍 Query passed through without location extraction:', query);
+  console.log('🔍 [TESTING] Query passed through without location extraction:', query);
+  console.log('🔍 [TESTING] AI coders should implement their own location extraction logic');
+  console.log('🔍 [TESTING] Expected format: "City, Country" (e.g., "Bar, Montenegro")');
   return query.trim();
 }
 

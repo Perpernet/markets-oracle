@@ -32,6 +32,9 @@ export interface FileMetadata {
   textContentLength?: number;
   estimatedTokens?: number;
   processingStrategy?: 'full' | 'summary' | 'chunked';
+  // PDF parsing cost tracking
+  pdfParsingCost?: number;
+  pdfParsingTokens?: number;
 }
 
 export interface StructuredData {
@@ -241,6 +244,10 @@ export class UniversalFileProcessor {
       if (detectFileType(file) === 'pdf') {
         console.log(`🚀 Using enhanced PDF processing for: ${file.name}`);
         
+        // 📊 PDF PARSING COST TRACKING
+        const pdfParsingCost = 0.001; // $0.001 per PDF parse
+        console.log(`💰 PDF Parsing Cost: $${pdfParsingCost.toFixed(3)} per parse`);
+        
         try {
           const enhancedDocument = await enhancedPDFProcessor.processPDF(file, {
             useAdvancedParsing: true,
@@ -283,7 +290,10 @@ export class UniversalFileProcessor {
               lastModified: new Date(file.lastModified),
               textContentLength: enhancedDocument.extractedText.length,
               estimatedTokens: Math.ceil(enhancedDocument.extractedText.length / 4),
-              processingStrategy: enhancedDocument.extractedText.length < 8000 ? 'full' : 'chunked'
+              processingStrategy: enhancedDocument.extractedText.length < 8000 ? 'full' : 'chunked',
+              // Add PDF parsing cost information
+              pdfParsingCost: pdfParsingCost,
+              pdfParsingTokens: Math.ceil(enhancedDocument.extractedText.length / 4)
             },
             processingTime,
             success: true,

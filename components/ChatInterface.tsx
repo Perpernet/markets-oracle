@@ -180,6 +180,21 @@ interface Message {
     fileTransparency?: any;
     documentSessionId?: string;
     documentFilename?: string;
+    oracleData?: {
+      [oracleName: string]: {
+        data: any;
+        testing_info?: any;
+        billing?: any;
+        timestamp?: string;
+      };
+    };
+    pdfParsing?: {
+      cost?: number;
+    };
+    visionUsage?: {
+      cost?: number;
+    };
+    totalSessionCost?: number;
   };
 }
 
@@ -487,7 +502,8 @@ const ChatInterface: React.FC = () => {
 
   // File upload state
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [showFileUpload, setShowFileUpload] = useState<boolean>(false);
+  const [showFileUpload, setShowFileUpload] = useState(false);
+  const [isAttachmentAreaVisible, setIsAttachmentAreaVisible] = useState(false);
   const [previewFile, setPreviewFile] = useState<File | null>(null);
   const [fileTransparency, setFileTransparency] = useState<any[]>([]);
   const [oracleServices, setOracleServices] = useState<string[]>([]);
@@ -1024,6 +1040,10 @@ const ChatInterface: React.FC = () => {
   const handleFileUploadClose = () => {
     console.log('🔍 ChatInterface: Auto-closing file upload area');
     setShowFileUpload(false);
+    // Also close the entire attachment area if no files are selected
+    if (selectedFiles.length === 0) {
+      setIsAttachmentAreaVisible(false);
+    }
   };
 
   const handleRemoveFile = (index: number) => {
@@ -1066,12 +1086,17 @@ const ChatInterface: React.FC = () => {
     const assistantMessages = messages.filter(m => m.role === 'assistant');
     let totalCost = 0;
     let totalTokens = 0;
+    let pdfParsingCost = 0;
+    let visionUsageCost = 0;
+    let totalSessionCost = 0;
     const oraclesUsed = new Set<string>();
     const modelsUsed = new Set<string>();
     let requests = 0;
     // Per-oracle/model breakdowns
     const oracleStats: Record<string, { calls: number; tokens: number; cost: number }> = {};
     const modelStats: Record<string, { calls: number; tokens: number; cost: number }> = {};
+
+    console.log('🔍 SessionDashboard: Processing', assistantMessages.length, 'assistant messages');
 
     for (const msg of assistantMessages) {
       requests++;
@@ -1081,6 +1106,24 @@ const ChatInterface: React.FC = () => {
       // Tokens: try metadata.tokens.total, fallback to 0
       const tokens = msg.metadata?.tokens?.total || 0;
       totalTokens += tokens;
+      
+      // PDF Parsing costs
+      if (msg.metadata?.pdfParsing?.cost) {
+        pdfParsingCost += msg.metadata.pdfParsing.cost;
+      }
+      
+      // Vision usage costs
+      if (msg.metadata?.visionUsage?.cost) {
+        visionUsageCost += msg.metadata.visionUsage.cost;
+      }
+      
+      // Total session cost
+      if (msg.metadata?.totalSessionCost) {
+        totalSessionCost = Math.max(totalSessionCost, msg.metadata.totalSessionCost);
+      }
+      
+      console.log('🔍 Message cost/tokens:', { cost, tokens, metadata: msg.metadata });
+      
       // Oracles: metadata.oracleServices (array) or servicesUsed (legacy)
       const oracles = Array.isArray(msg.metadata?.oracleServices)
         ? msg.metadata.oracleServices
@@ -1104,6 +1147,9 @@ const ChatInterface: React.FC = () => {
         modelStats[m].cost += cost;
       }
     }
+    
+    console.log('🔍 SessionDashboard: Final stats:', { totalCost, totalTokens, requests, pdfParsingCost, visionUsageCost, totalSessionCost });
+    
     return {
       requests,
       totalCost,
@@ -1112,6 +1158,9 @@ const ChatInterface: React.FC = () => {
       modelsUsed: Array.from(modelsUsed),
       oracleStats,
       modelStats,
+      pdfParsingCost,
+      visionUsageCost,
+      totalSessionCost: totalSessionCost || (totalCost + pdfParsingCost + visionUsageCost)
     };
   }, [messages]);
 
@@ -1477,8 +1526,8 @@ const ChatInterface: React.FC = () => {
             </div>
             
 
-          </div>
-          
+            </div>
+            
           {/* Session Dashboard - Always Visible */}
           <SessionDashboard
             selectedModel={selectedModel}
@@ -1788,74 +1837,111 @@ const ChatInterface: React.FC = () => {
           <form onSubmit={handleFormSubmit} className="max-w-4xl mx-auto">
             {/* File Upload Area */}
             {modelSupportsFiles && (
-              <div className="mb-4">
-                {showFileUpload ? (
-                  <FileUpload
-                    selectedModel={currentModelId}
-                    onFilesSelected={handleFilesSelected}
-                    selectedFiles={selectedFiles}
-                    onRemoveFile={handleRemoveFile}
-                    onClose={handleFileUploadClose}
-                    disabled={isLoading}
-                    processingFiles={isLoading}
-                    processingProgress={{}}
-                  />
-                ) : (
-                  <div className="space-y-3">
-                    {/* File Attachment Button */}
-                    <div className="flex items-center justify-between">
-                      <button
-                        type="button"
-                        onClick={() => setShowFileUpload(true)}
-                        className="flex items-center space-x-2 px-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
-                      >
-                        <Paperclip className="w-4 h-4" />
-                        <span>Attach files</span>
-                      </button>
-                      {selectedFiles.length > 0 && (
-                        <div className="flex items-center space-x-2">
-                          <span className="text-sm text-gray-500 dark:text-gray-400">
-                            {selectedFiles.length} file{selectedFiles.length !== 1 ? 's' : ''} selected
-                          </span>
+              <>
+                {/* Main Attach Files Button - Always visible when area is hidden */}
+                {!isAttachmentAreaVisible && (
+                  <div className="mb-4">
+                    <button
+                      type="button"
+                      onClick={() => setIsAttachmentAreaVisible(true)}
+                      className="flex items-center space-x-2 px-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
+                    >
+                      <Paperclip className="w-4 h-4" />
+                      <span>Attach files</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* File Upload Section - Only visible when area is shown */}
+                {isAttachmentAreaVisible && (
+                  <div className="mb-4">
+                    {showFileUpload ? (
+                      <div className="relative">
+                        <FileUpload
+                          selectedModel={currentModelId}
+                          onFilesSelected={handleFilesSelected}
+                          selectedFiles={selectedFiles}
+                          onRemoveFile={handleRemoveFile}
+                          onClose={handleFileUploadClose}
+                          disabled={isLoading}
+                          processingFiles={isLoading}
+                          processingProgress={{}}
+                        />
+                        {/* Close button for the entire file upload area */}
+                        <button
+                          type="button"
+                          onClick={() => setIsAttachmentAreaVisible(false)}
+                          className="absolute top-2 right-2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        {/* File Attachment Button */}
+                        <div className="flex items-center justify-between">
                           <button
                             type="button"
-                            onClick={handleClearFiles}
-                            className="text-xs text-red-500 hover:text-red-700 dark:hover:text-red-400 transition-colors"
+                            onClick={() => setShowFileUpload(true)}
+                            className="flex items-center space-x-2 px-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
                           >
-                            Clear all
+                            <Paperclip className="w-4 h-4" />
+                            <span>Upload files</span>
+                          </button>
+                          {/* Close button for the entire file upload area */}
+                          <button
+                            type="button"
+                            onClick={() => setIsAttachmentAreaVisible(false)}
+                            className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+                          >
+                            <X className="w-4 h-4" />
                           </button>
                         </div>
-                      )}
-                    </div>
+                        {selectedFiles.length > 0 && (
+                          <div className="flex items-center space-x-2">
+                            <span className="text-sm text-gray-500 dark:text-gray-400">
+                              {selectedFiles.length} file{selectedFiles.length !== 1 ? 's' : ''} selected
+                            </span>
+                            <button
+                              type="button"
+                              onClick={handleClearFiles}
+                              className="text-xs text-red-500 hover:text-red-700 dark:hover:text-red-400 transition-colors"
+                            >
+                              Clear all
+                            </button>
+                          </div>
+                        )}
 
-                    {/* File Information Display */}
-                    {selectedFiles.length > 0 && (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                            Attached Files
-                          </h4>
-                          <span className="text-xs text-gray-500 dark:text-gray-400">
-                            {selectedFiles.length} of {getMaxFilesPerRequest(currentModelId)} files
-                          </span>
-                        </div>
-                        <div className="space-y-2">
-                          {selectedFiles.map((file, index) => (
-                            <FileInfo
-                              key={`${file.name}-${index}`}
-                              file={file}
-                              onRemove={() => handleRemoveFile(index)}
-                              onPreview={() => handlePreviewFile(file)}
-                              showActions={true}
-                              compact={false}
-                            />
-                          ))}
-                        </div>
+                        {/* File Information Display */}
+                        {selectedFiles.length > 0 && (
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                              <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                                Attached Files
+                              </h4>
+                              <span className="text-xs text-gray-500 dark:text-gray-400">
+                                {selectedFiles.length} of {getMaxFilesPerRequest(currentModelId)} files
+                              </span>
+                            </div>
+                            <div className="space-y-2">
+                              {selectedFiles.map((file, index) => (
+                                <FileInfo
+                                  key={`${file.name}-${index}`}
+                                  file={file}
+                                  onRemove={() => handleRemoveFile(index)}
+                                  onPreview={() => handlePreviewFile(file)}
+                                  showActions={true}
+                                  compact={false}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
                 )}
-              </div>
+              </>
             )}
 
             <div className="relative">

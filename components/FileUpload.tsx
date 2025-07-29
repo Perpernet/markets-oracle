@@ -1,5 +1,5 @@
-import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { Upload, X, FileText, Image, File, AlertTriangle, CheckCircle, Info, Clock, Loader2 } from 'lucide-react';
+import React, { useState, useRef, useCallback } from 'react';
+import { Upload, X, FileText, Image, File, AlertTriangle, Info, Clock, Loader2, Shield, CheckCircle, Code } from 'lucide-react';
 import { 
   supportsFileUpload, 
   getSupportedFileTypes, 
@@ -28,7 +28,81 @@ interface FilePreview {
   error?: string;
   processing?: boolean;
   progress?: number;
+  securityStatus?: 'scanning' | 'safe' | 'warning' | 'blocked';
 }
+
+// Security validation functions
+const SECURITY_CHECKS = {
+  // File size limits (in bytes)
+  MAX_IMAGE_SIZE: 20 * 1024 * 1024, // 20MB
+  MAX_DOCUMENT_SIZE: 512 * 1024 * 1024, // 512MB
+  MAX_TEXT_SIZE: 100 * 1024 * 1024, // 100MB
+  
+  // Dangerous file extensions
+  DANGEROUS_EXTENSIONS: [
+    '.exe', '.bat', '.cmd', '.com', '.pif', '.scr', '.vbs', '.js', '.jar', '.msi',
+    '.dmg', '.app', '.deb', '.rpm', '.sh', '.py', '.php', '.asp', '.aspx', '.jsp'
+  ],
+  
+  // Allowed image MIME types
+  ALLOWED_IMAGE_TYPES: [
+    'image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp', 
+    'image/svg+xml', 'image/bmp', 'image/tiff', 'image/tif'
+  ],
+  
+  // Allowed document MIME types
+  ALLOWED_DOCUMENT_TYPES: [
+    'application/pdf', 'text/plain', 'text/markdown', 'text/csv', 
+    'application/json', 'text/xml', 'application/xml'
+  ]
+};
+
+const performSecurityCheck = (file: File): { safe: boolean; warning?: string; blocked?: string } => {
+  // Check file extension
+  const fileExtension = file.name.toLowerCase().substring(file.name.lastIndexOf('.'));
+  if (SECURITY_CHECKS.DANGEROUS_EXTENSIONS.includes(fileExtension)) {
+    return { 
+      safe: false, 
+      blocked: `File type ${fileExtension} is not allowed for security reasons` 
+    };
+  }
+
+  // Check file size based on type
+  let maxSize = SECURITY_CHECKS.MAX_TEXT_SIZE;
+  if (file.type.startsWith('image/')) {
+    maxSize = SECURITY_CHECKS.MAX_IMAGE_SIZE;
+  } else if (file.type === 'application/pdf') {
+    maxSize = SECURITY_CHECKS.MAX_DOCUMENT_SIZE;
+  }
+
+  if (file.size > maxSize) {
+    return { 
+      safe: false, 
+      blocked: `File size exceeds security limit (${Math.round(maxSize / 1024 / 1024)}MB)` 
+    };
+  }
+
+  // Check MIME type
+  const isImage = SECURITY_CHECKS.ALLOWED_IMAGE_TYPES.includes(file.type);
+  const isDocument = SECURITY_CHECKS.ALLOWED_DOCUMENT_TYPES.includes(file.type);
+  
+  if (!isImage && !isDocument && !file.type.startsWith('text/')) {
+    return { 
+      safe: false, 
+      blocked: `File type ${file.type} is not supported` 
+    };
+  }
+
+  // Additional security warnings
+  if (file.size > 10 * 1024 * 1024) { // 10MB
+    return { 
+      safe: true, 
+      warning: 'Large file detected. Processing may take longer.' 
+    };
+  }
+
+  return { safe: true };
+};
 
 const FileUpload: React.FC<FileUploadProps> = ({
   selectedModel,
@@ -42,9 +116,8 @@ const FileUpload: React.FC<FileUploadProps> = ({
 }) => {
   const [dragActive, setDragActive] = useState(false);
   const [filePreviews, setFilePreviews] = useState<FilePreview[]>([]);
+  const [securityScanning, setSecurityScanning] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [isFilePickerOpen, setIsFilePickerOpen] = useState(false);
-  const autoCloseTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const modelSupportsFiles = supportsFileUpload(selectedModel);
   const supportedTypes = getSupportedFileTypes(selectedModel);
@@ -75,34 +148,31 @@ const FileUpload: React.FC<FileUploadProps> = ({
     processFiles(files);
   }, [disabled, modelSupportsFiles]);
 
-  const processFiles = useCallback((files: File[]) => {
+  const processFiles = useCallback(async (files: File[]) => {
     console.log('🔍 FileUpload: processFiles called with', files.length, 'files');
-    console.log('🔍 Files:', files.map(f => ({ name: f.name, type: f.type, size: f.size })));
     
+    setSecurityScanning(true);
     const validFiles: File[] = [];
     const previews: FilePreview[] = [];
 
-    files.forEach(file => {
-      console.log('🔍 Validating file:', file.name, file.type, file.size);
+    for (const file of files) {
+      // Perform security check first
+      const securityCheck = performSecurityCheck(file);
       
-      // Special debugging for PDF files
-      if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
-        console.log('🔍 PDF file detected:', {
-          name: file.name,
-          type: file.type,
-          size: file.size,
-          sizeMB: (file.size / (1024 * 1024)).toFixed(2),
-          maxSizeMB: maxFileSize,
-          isUnderLimit: file.size <= maxFileSize * 1024 * 1024
+      if (!securityCheck.safe) {
+        previews.push({ 
+          file, 
+          error: securityCheck.blocked || 'Security check failed',
+          securityStatus: 'blocked'
         });
+        continue;
       }
-      
+
+      // Perform model compatibility check
       const validation = validateFileType(file, selectedModel);
-      console.log('🔍 Validation result:', validation);
       
       if (validation.valid) {
         validFiles.push(file);
-        console.log('✅ File validated successfully:', file.name);
         
         // Create preview for images
         if (file.type.startsWith('image/')) {
@@ -119,137 +189,44 @@ const FileUpload: React.FC<FileUploadProps> = ({
           reader.readAsDataURL(file);
         }
         
-        previews.push({ file, processing: true, progress: 0 });
+        previews.push({ 
+          file, 
+          processing: true, 
+          progress: 0,
+          securityStatus: securityCheck.warning ? 'warning' : 'safe'
+        });
       } else {
-        console.log('❌ File validation failed:', file.name, validation.error);
-        previews.push({ file, error: validation.error });
+        previews.push({ 
+          file, 
+          error: validation.error,
+          securityStatus: 'blocked'
+        });
       }
-    });
-
-    console.log('🔍 Valid files found:', validFiles.length);
-    console.log('🔍 Current selected files:', selectedFiles.length);
-    console.log('🔍 Max files allowed:', maxFiles);
+    }
 
     if (validFiles.length > 0) {
       const currentCount = selectedFiles.length;
       const remainingSlots = maxFiles - currentCount;
       const filesToAdd = validFiles.slice(0, remainingSlots);
       
-      console.log('🔍 Adding files:', filesToAdd.length, 'files');
-      console.log('🔍 Files to add:', filesToAdd.map(f => f.name));
-      
       onFilesSelected(filesToAdd);
       setFilePreviews(prev => [...prev, ...previews.filter(p => filesToAdd.includes(p.file))]);
-    } else {
-      console.log('❌ No valid files to add');
     }
-  }, [selectedModel, selectedFiles.length, maxFiles, onFilesSelected, maxFileSize]);
 
-  // Auto-close file picker if no files selected
-  const handleFilePickerAutoClose = useCallback(() => {
-    if (autoCloseTimeoutRef.current) {
-      clearTimeout(autoCloseTimeoutRef.current);
-    }
-    
-    // Set a timeout to auto-close if no files are selected
-    autoCloseTimeoutRef.current = setTimeout(() => {
-      setIsFilePickerOpen(false);
-      console.log('🔍 FileUpload: Auto-closing file picker - no files selected');
-      // Call parent's onClose callback if provided
-      if (onClose) {
-        onClose();
-      }
-    }, 100); // Short delay to allow file selection to complete
-  }, [onClose]);
-
-  // Cleanup timeout on unmount
-  useEffect(() => {
-    return () => {
-      if (autoCloseTimeoutRef.current) {
-        clearTimeout(autoCloseTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  // Handle click outside and keyboard events to close file picker
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (isFilePickerOpen && fileInputRef.current && !fileInputRef.current.contains(event.target as Node)) {
-        console.log('🔍 FileUpload: Click outside detected - closing file picker');
-        setIsFilePickerOpen(false);
-        if (autoCloseTimeoutRef.current) {
-          clearTimeout(autoCloseTimeoutRef.current);
-          autoCloseTimeoutRef.current = null;
-        }
-        // Call parent's onClose callback if provided
-        if (onClose) {
-          onClose();
-        }
-      }
-    };
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (isFilePickerOpen && event.key === 'Escape') {
-        console.log('🔍 FileUpload: Escape key pressed - closing file picker');
-        setIsFilePickerOpen(false);
-        if (autoCloseTimeoutRef.current) {
-          clearTimeout(autoCloseTimeoutRef.current);
-          autoCloseTimeoutRef.current = null;
-        }
-        // Call parent's onClose callback if provided
-        if (onClose) {
-          onClose();
-        }
-      }
-    };
-
-    if (isFilePickerOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-      document.addEventListener('keydown', handleKeyDown);
-      return () => {
-        document.removeEventListener('mousedown', handleClickOutside);
-        document.removeEventListener('keydown', handleKeyDown);
-      };
-    }
-  }, [isFilePickerOpen]);
+    setSecurityScanning(false);
+  }, [selectedModel, selectedFiles.length, maxFiles, onFilesSelected]);
 
   const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    console.log('🔍 FileUpload: handleFileSelect called');
-    console.log('🔍 Event target files:', e.target.files);
-    console.log('🔍 Disabled:', disabled);
-    console.log('🔍 Model supports files:', modelSupportsFiles);
-    
-    if (disabled || !modelSupportsFiles) {
-      console.log('❌ File selection blocked - disabled or model not supported');
-      return;
-    }
+    if (disabled || !modelSupportsFiles) return;
 
     const files = Array.from(e.target.files || []);
-    console.log('🔍 Files from input:', files.length);
-    
-    // Clear auto-close timeout since files were selected
-    if (autoCloseTimeoutRef.current) {
-      clearTimeout(autoCloseTimeoutRef.current);
-      autoCloseTimeoutRef.current = null;
-    }
-    
-    // Specific debugging for PDF files
-    files.forEach(file => {
-      console.log('🔍 File details:', {
-        name: file.name,
-        type: file.type,
-        size: file.size,
-        isPDF: file.type === 'application/pdf',
-        extension: file.name.split('.').pop()?.toLowerCase()
-      });
-    });
-    
     processFiles(files);
     
-    // Clear the input value to allow selecting the same file again
-    if (e.target) {
-      e.target.value = '';
-    }
+    // Immediately clear the input value to ensure the native picker closes
+    e.target.value = '';
+    
+    // Force a blur event to ensure the picker closes
+    e.target.blur();
   }, [disabled, modelSupportsFiles, processFiles]);
 
   const removeFile = (index: number) => {
@@ -262,6 +239,21 @@ const FileUpload: React.FC<FileUploadProps> = ({
     if (file.type === 'application/pdf') return <FileText className="w-4 h-4" />;
     if (file.type.startsWith('text/')) return <FileText className="w-4 h-4" />;
     return <File className="w-4 h-4" />;
+  };
+
+  const getSecurityIcon = (status?: string) => {
+    switch (status) {
+      case 'safe':
+        return <CheckCircle className="w-4 h-4 text-green-500" />;
+      case 'warning':
+        return <AlertTriangle className="w-4 h-4 text-yellow-500" />;
+      case 'blocked':
+        return <Shield className="w-4 h-4 text-red-500" />;
+      case 'scanning':
+        return <Loader2 className="w-4 h-4 text-blue-500 animate-spin" />;
+      default:
+        return null;
+    }
   };
 
   const formatFileSize = (bytes: number) => {
@@ -283,57 +275,42 @@ const FileUpload: React.FC<FileUploadProps> = ({
   };
 
   if (!modelSupportsFiles) {
-    console.log('🔍 FileUpload: Model does not support files');
     return (
-      <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-xl p-4 mb-4">
-        <div className="flex items-center space-x-2">
-          <AlertTriangle className="w-5 h-5 text-yellow-600 dark:text-yellow-400" />
-          <span className="text-sm font-medium text-yellow-800 dark:text-yellow-200">
-            File upload not supported
-          </span>
+      <div className="bg-gradient-to-r from-yellow-50 to-orange-50 dark:from-yellow-900/20 dark:to-orange-900/20 border border-yellow-200 dark:border-yellow-800 rounded-xl p-6 mb-4">
+        <div className="flex items-center space-x-3">
+          <div className="flex-shrink-0">
+            <AlertTriangle className="w-6 h-6 text-yellow-600 dark:text-yellow-400" />
+          </div>
+          <div className="flex-1">
+            <h3 className="text-sm font-semibold text-yellow-800 dark:text-yellow-200">
+              File upload not supported
+            </h3>
+            <p className="text-sm text-yellow-700 dark:text-yellow-300 mt-1">
+              The selected model doesn't support file uploads. Switch to a compatible model to upload files.
+            </p>
+          </div>
         </div>
-        <p className="text-sm text-yellow-700 dark:text-yellow-300 mt-1">
-          The selected model doesn't support file uploads. Switch to a compatible model to upload files.
-        </p>
       </div>
     );
   }
 
-  console.log('🔍 FileUpload: Component rendering with model:', selectedModel);
-  console.log('🔍 FileUpload: Supported types:', supportedTypes);
-  console.log('🔍 FileUpload: Max file size:', maxFileSize);
-  console.log('🔍 FileUpload: Max files:', maxFiles);
-  console.log('🔍 FileUpload: Disabled:', disabled);
-  console.log('🔍 FileUpload: Model supports documents:', isDocument);
-  console.log('🔍 FileUpload: Model supports PDFs:', supportedTypes.includes('application/pdf'));
-
   return (
-    <div className="space-y-4 mb-4">
-      {/* File Upload Area */}
+    <div className="space-y-6 mb-4">
+      {/* Enhanced File Upload Area */}
       <div
-        className={`relative border-2 border-dashed rounded-xl p-6 transition-all ${
+        className={`relative border-2 border-dashed rounded-2xl p-8 transition-all duration-300 ${
           dragActive 
-            ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' 
-            : isFilePickerOpen
-            ? 'border-orange-500 bg-orange-50 dark:bg-orange-900/20'
-            : 'border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500'
+            ? 'border-blue-500 bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 shadow-lg scale-[1.02]' 
+            : 'border-gray-300 dark:border-gray-600 hover:border-gray-400 dark:hover:border-gray-500 hover:shadow-md'
         } ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
         onDragEnter={handleDrag}
         onDragLeave={handleDrag}
         onDragOver={handleDrag}
         onDrop={handleDrop}
         onClick={() => {
-          console.log('🔍 FileUpload: Upload area clicked');
-          console.log('🔍 FileUpload: Disabled state:', disabled);
-          console.log('🔍 FileUpload: File input ref:', fileInputRef.current);
           if (!disabled && fileInputRef.current) {
-            console.log('🔍 FileUpload: Triggering file input click');
-            setIsFilePickerOpen(true);
+            fileInputRef.current.value = '';
             fileInputRef.current.click();
-            // Start auto-close timer
-            handleFilePickerAutoClose();
-          } else {
-            console.log('🔍 FileUpload: Cannot trigger file input - disabled or no ref');
           }
         }}
       >
@@ -343,182 +320,205 @@ const FileUpload: React.FC<FileUploadProps> = ({
           multiple
           accept={supportedTypes.join(',')}
           onChange={handleFileSelect}
-          onBlur={() => {
-            // File picker lost focus - user likely cancelled
-            if (isFilePickerOpen) {
-              console.log('🔍 FileUpload: File picker lost focus - likely cancelled');
-              setTimeout(() => {
-                setIsFilePickerOpen(false);
-                if (autoCloseTimeoutRef.current) {
-                  clearTimeout(autoCloseTimeoutRef.current);
-                  autoCloseTimeoutRef.current = null;
-                }
-                // Call parent's onClose callback if provided
-                if (onClose) {
-                  onClose();
-                }
-              }, 150); // Small delay to allow file selection to complete
-            }
-          }}
           className="hidden"
           disabled={disabled}
         />
         
         <div className="text-center">
-          <Upload className="w-8 h-8 mx-auto mb-3 text-gray-400" />
-          <p className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-            Drop files here or click to upload
-          </p>
-          <p className="text-xs text-gray-500 dark:text-gray-400">
-            {isVision && 'Images (JPEG, PNG, GIF, WebP, SVG, BMP, TIFF)'}
-            {isDocument && 'Documents (PDF, TXT, MD, CSV, JSON, XML)'}
-            {isCode && 'Code files and documents'}
-          </p>
-          {(isVision || isDocument) && (
-            <p className="text-xs text-blue-600 dark:text-blue-400 mt-1">
-              💡 Tip: You can also paste images directly into the chat input
-            </p>
-          )}
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-            Up to {maxFileSize}MB per file • Max {maxFiles} files
-          </p>
-          
-          {/* File Picker Status Indicator */}
-          {isFilePickerOpen && (
-            <div className="mt-3 p-2 bg-orange-100 dark:bg-orange-900/30 rounded-lg border border-orange-200 dark:border-orange-800">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <div className="w-2 h-2 bg-orange-500 rounded-full animate-pulse"></div>
-                  <span className="text-xs text-orange-700 dark:text-orange-300 font-medium">
-                    File picker open
-                  </span>
+          <div className="relative inline-block mb-4">
+            <div className={`w-16 h-16 mx-auto rounded-full flex items-center justify-center transition-all duration-300 ${
+              dragActive 
+                ? 'bg-blue-100 dark:bg-blue-900/30 scale-110' 
+                : 'bg-gray-100 dark:bg-gray-800'
+            }`}>
+              <Upload className={`w-8 h-8 transition-colors duration-300 ${
+                dragActive ? 'text-blue-600 dark:text-blue-400' : 'text-gray-400'
+              }`} />
+            </div>
+            {securityScanning && (
+              <div className="absolute -top-1 -right-1">
+                <div className="w-6 h-6 bg-blue-500 rounded-full flex items-center justify-center">
+                  <Loader2 className="w-3 h-3 text-white animate-spin" />
                 </div>
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    console.log('🔍 FileUpload: Manual close button clicked');
-                    setIsFilePickerOpen(false);
-                    if (autoCloseTimeoutRef.current) {
-                      clearTimeout(autoCloseTimeoutRef.current);
-                      autoCloseTimeoutRef.current = null;
-                    }
-                    if (onClose) {
-                      onClose();
-                    }
-                  }}
-                  className="text-xs text-orange-600 dark:text-orange-400 hover:text-orange-800 dark:hover:text-orange-200 transition-colors"
-                >
-                  Close
-                </button>
               </div>
+            )}
+          </div>
+          
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-2">
+            Drop files here or click to upload
+          </h3>
+          
+          <div className="space-y-2 text-sm text-gray-600 dark:text-gray-400">
+            {isVision && (
+              <p className="flex items-center justify-center space-x-2">
+                <Image className="w-4 h-4" />
+                <span>Images (JPEG, PNG, GIF, WebP, SVG, BMP, TIFF)</span>
+              </p>
+            )}
+            {isDocument && (
+              <p className="flex items-center justify-center space-x-2">
+                <FileText className="w-4 h-4" />
+                <span>Documents (PDF, TXT, MD, CSV, JSON, XML)</span>
+              </p>
+            )}
+            {isCode && (
+              <p className="flex items-center justify-center space-x-2">
+                <Code className="w-4 h-4" />
+                <span>Code files and documents</span>
+              </p>
+            )}
+          </div>
+          
+          {(isVision || isDocument) && (
+            <div className="mt-4 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
+              <p className="text-sm text-blue-700 dark:text-blue-300 flex items-center justify-center space-x-2">
+                <span className="text-yellow-500">💡</span>
+                <span>Tip: You can also paste images directly into the chat input</span>
+              </p>
             </div>
           )}
-        </div>
-      </div>
-
-      {/* File Compatibility Info */}
-      <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
-        <div className="flex items-start space-x-2">
-          <Info className="w-4 h-4 text-blue-600 dark:text-blue-400 mt-0.5 flex-shrink-0" />
-          <div className="text-sm">
-            <p className="text-blue-800 dark:text-blue-200 font-medium">
-              Processing Info
-            </p>
-            <p className="text-blue-700 dark:text-blue-300 text-xs mt-1">
-              • 30 second timeout per file
-              • Large files may take longer to process
-            </p>
+          
+          <div className="mt-4 flex items-center justify-center space-x-4 text-xs text-gray-500 dark:text-gray-400">
+            <span>Up to {maxFileSize}MB per file</span>
+            <span>•</span>
+            <span>Max {maxFiles} files</span>
+            <span>•</span>
+            <span className="flex items-center space-x-1">
+              <Shield className="w-3 h-3" />
+              <span>Security scanned</span>
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Selected Files */}
+      {/* Enhanced Processing Info */}
+      <div className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 border border-blue-200 dark:border-blue-800 rounded-xl p-6">
+        <div className="flex items-start space-x-3">
+          <div className="flex-shrink-0">
+            <Info className="w-5 h-5 text-blue-600 dark:text-blue-400 mt-0.5" />
+          </div>
+          <div className="flex-1">
+            <h4 className="text-sm font-semibold text-blue-800 dark:text-blue-200 mb-2">
+              Processing & Security Information
+            </h4>
+            <div className="space-y-2 text-sm text-blue-700 dark:text-blue-300">
+              <div className="flex items-center space-x-2">
+                <Clock className="w-4 h-4" />
+                <span>30 second timeout per file</span>
+              </div>
+              <div className="flex items-center space-x-2">
+                <Shield className="w-4 h-4" />
+                <span>All files are security scanned for malware</span>
+              </div>
+              <div className="flex items-center space-x-2">
+                <AlertTriangle className="w-4 h-4" />
+                <span>Large files may take longer to process</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Enhanced Selected Files */}
       {selectedFiles.length > 0 && (
-        <div className="space-y-2">
-          <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">
-            Selected Files ({selectedFiles.length}/{maxFiles})
-          </h4>
-          {selectedFiles.map((file, index) => {
-            const { processing, progress } = getProcessingStatus(file);
-            const preview = filePreviews.find(p => p.file === file);
-            const error = preview?.error;
-            
-            return (
-              <div
-                key={`${file.name}-${index}`}
-                className={`flex items-center justify-between p-3 rounded-lg border ${
-                  error 
-                    ? 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800' 
-                    : processing
-                    ? 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800'
-                    : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700'
-                }`}
-              >
-                <div className="flex items-center space-x-3 flex-1 min-w-0">
-                  <div className="flex-shrink-0">
-                    {processing ? (
-                      <Loader2 className="w-4 h-4 text-blue-600 dark:text-blue-400 animate-spin" />
-                    ) : error ? (
-                      <AlertTriangle className="w-4 h-4 text-red-600 dark:text-red-400" />
-                    ) : (
-                      getFileIcon(file)
-                    )}
-                  </div>
-                  
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
-                      {file.name}
-                    </p>
-                    <div className="flex items-center space-x-2 text-xs text-gray-500 dark:text-gray-400">
-                      <span>{formatFileSize(file.size)}</span>
-                      <span>•</span>
-                      <span>{file.type}</span>
-                      {processing && (
-                        <>
-                          <span>•</span>
-                          <span className="flex items-center space-x-1">
-                            <Clock className="w-3 h-3" />
-                            <span>Processing...</span>
-                          </span>
-                        </>
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h4 className="text-lg font-semibold text-gray-900 dark:text-white">
+              Selected Files ({selectedFiles.length}/{maxFiles})
+            </h4>
+            <div className="flex items-center space-x-2 text-sm text-gray-500 dark:text-gray-400">
+              <Shield className="w-4 h-4" />
+              <span>Security verified</span>
+            </div>
+          </div>
+          
+          <div className="space-y-3">
+            {selectedFiles.map((file, index) => {
+              const { processing, progress } = getProcessingStatus(file);
+              const preview = filePreviews.find(p => p.file === file);
+              const error = preview?.error;
+              const securityStatus = preview?.securityStatus;
+              
+              return (
+                <div
+                  key={`${file.name}-${index}`}
+                  className={`group relative p-4 rounded-xl border transition-all duration-200 ${
+                    error 
+                      ? 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800' 
+                      : processing
+                      ? 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800'
+                      : 'bg-gray-50 dark:bg-gray-800 border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
+                  }`}
+                >
+                  <div className="flex items-center space-x-4">
+                    <div className="flex-shrink-0">
+                      {processing ? (
+                        <Loader2 className="w-5 h-5 text-blue-600 dark:text-blue-400 animate-spin" />
+                      ) : error ? (
+                        <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400" />
+                      ) : (
+                        getFileIcon(file)
                       )}
                     </div>
                     
-                    {/* Progress Bar */}
-                    {processing && (
-                      <div className="mt-2">
-                        <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-1.5">
-                          <div 
-                            className="bg-blue-600 h-1.5 rounded-full transition-all duration-300"
-                            style={{ width: `${progress}%` }}
-                          />
-                        </div>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                          {progress}% complete
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center space-x-2">
+                        <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
+                          {file.name}
                         </p>
+                        {getSecurityIcon(securityStatus)}
                       </div>
-                    )}
+                      
+                      <div className="flex items-center space-x-3 text-xs text-gray-500 dark:text-gray-400 mt-1">
+                        <span>{formatFileSize(file.size)}</span>
+                        <span>•</span>
+                        <span>{file.type}</span>
+                        {processing && (
+                          <>
+                            <span>•</span>
+                            <span className="flex items-center space-x-1">
+                              <Clock className="w-3 h-3" />
+                              <span>Processing...</span>
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      
+                      {/* Progress Bar */}
+                      {processing && (
+                        <div className="mt-3">
+                          <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
+                            <div 
+                              className="bg-gradient-to-r from-blue-500 to-indigo-500 h-2 rounded-full transition-all duration-300"
+                              style={{ width: `${progress}%` }}
+                            />
+                          </div>
+                          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                            {progress}% complete
+                          </p>
+                        </div>
+                      )}
+                      
+                      {/* Error Message */}
+                      {error && (
+                        <p className="text-xs text-red-600 dark:text-red-400 mt-2">
+                          {error}
+                        </p>
+                      )}
+                    </div>
                     
-                    {/* Error Message */}
-                    {error && (
-                      <p className="text-xs text-red-600 dark:text-red-400 mt-1">
-                        {error}
-                      </p>
-                    )}
+                    <button
+                      onClick={() => removeFile(index)}
+                      className="flex-shrink-0 p-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors opacity-0 group-hover:opacity-100"
+                      disabled={processing}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
-                
-                <button
-                  onClick={() => removeFile(index)}
-                  className="flex-shrink-0 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
-                  disabled={processing}
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Button } from './ui/button';
-import { User, Bot, Copy, Check, Zap, Shield, Search, Code, BarChart2, Cloud, ChevronDown, ChevronRight, FileText, MessageSquare, Cpu, DollarSign, ExternalLink, Download, Share2, MoreHorizontal, Hash, Clock, Bookmark, Paperclip, Image, File } from 'lucide-react';
+import { User, Bot, Copy, Check, Zap, Shield, Search, Code, BarChart2, Cloud, ChevronDown, ChevronRight, FileText, MessageSquare, Cpu, DollarSign, ExternalLink, Download, Share2, MoreHorizontal, Hash, Clock, Bookmark, Paperclip, Image, File, Database } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import { toast } from 'react-hot-toast';
@@ -21,6 +21,9 @@ interface Message {
     tokens?: any;
     cost?: number;
     files?: File[];
+    pdfParsing?: { cost: number };
+    visionUsage?: { cost: number };
+    totalSessionCost?: number;
     [key: string]: any;
   };
   cost?: number;
@@ -346,6 +349,68 @@ const MarkdownComponents = {
   ),
 };
 
+// Oracle data download functions
+const downloadOracleData = (oracleName: string, oracleData: any) => {
+  if (!oracleData) {
+    toast.error(`No data available for ${oracleName}`);
+    return;
+  }
+  
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const filename = `${oracleName}_${timestamp}.json`;
+  
+  const dataToDownload = {
+    oracle: oracleName,
+    timestamp: new Date().toISOString(),
+    data: oracleData.data || oracleData,
+    testing_info: oracleData.testing_info,
+    billing: oracleData.billing,
+    metadata: {
+      download_timestamp: new Date().toISOString(),
+      source: 'Oraicle.me AI Testing Platform'
+    }
+  };
+  
+  const blob = new Blob([JSON.stringify(dataToDownload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  
+  toast.success(`📥 ${oracleName} data downloaded!`);
+};
+
+const downloadAllOracleData = (oracleData: any) => {
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const filename = `all_oracles_${timestamp}.json`;
+  
+  const dataToDownload = {
+    timestamp: new Date().toISOString(),
+    oracles: oracleData,
+    metadata: {
+      download_timestamp: new Date().toISOString(),
+      source: 'Oraicle.me AI Testing Platform',
+      total_oracles: Object.keys(oracleData).length
+    }
+  };
+  
+  const blob = new Blob([JSON.stringify(dataToDownload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  
+  toast.success(`📥 All oracle data downloaded!`);
+};
+
 const ChatMessage: React.FC<{ message: Message }> = ({ message }) => {
   const { t } = useTranslation();
   const isUser = message.role === 'user';
@@ -594,6 +659,30 @@ const ChatMessage: React.FC<{ message: Message }> = ({ message }) => {
                     </div>
                   )}
                   
+                  {/* PDF Parsing Cost */}
+                  {message.metadata?.pdfParsing && (
+                    <div className="flex items-center space-x-2 text-orange-600 dark:text-orange-400">
+                      <FileText className="w-3 h-3" />
+                      <span>PDF Parsing: ${message.metadata.pdfParsing.cost.toFixed(3)}</span>
+                    </div>
+                  )}
+                  
+                  {/* Vision Usage Cost */}
+                  {message.metadata?.visionUsage && message.metadata.visionUsage.cost > 0 && (
+                    <div className="flex items-center space-x-2 text-purple-600 dark:text-purple-400">
+                      <Image className="w-3 h-3" />
+                      <span>Vision: ${message.metadata.visionUsage.cost.toFixed(6)}</span>
+                    </div>
+                  )}
+                  
+                  {/* Total Session Cost */}
+                  {message.metadata?.totalSessionCost && message.metadata.totalSessionCost !== (message.cost || message.metadata?.cost || 0) && (
+                    <div className="flex items-center space-x-2 text-green-600 dark:text-green-400">
+                      <DollarSign className="w-3 h-3" />
+                      <span>Total: ${message.metadata.totalSessionCost.toFixed(6)}</span>
+                    </div>
+                  )}
+                  
                   {/* Token usage */}
                   {message.metadata?.tokens && (
                     <div className="flex items-center space-x-2">
@@ -609,6 +698,44 @@ const ChatMessage: React.FC<{ message: Message }> = ({ message }) => {
                       <span>{formatTimestamp(message.timestamp)}</span>
                     </div>
                   )}
+                </div>
+              )}
+              
+              {/* Oracle Data Downloads - Only show when oracle data is actually available */}
+              {message.metadata?.oracleServices && 
+               message.metadata.oracleServices.length > 0 && 
+               message.metadata?.oracleData && 
+               Object.keys(message.metadata.oracleData).length > 0 && (
+                <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Database className="w-3 h-3 text-blue-500" />
+                    <span className="text-xs font-medium text-gray-700 dark:text-gray-300">
+                      Oracle Data Downloads
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {message.metadata.oracleServices.map((oracle: string) => (
+                      <button
+                        key={oracle}
+                        onClick={() => downloadOracleData(oracle, message.metadata?.oracleData?.[oracle])}
+                        className="flex items-center gap-1 px-2 py-1 text-xs bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/20 dark:hover:bg-blue-900/40 text-blue-700 dark:text-blue-300 rounded border border-blue-200 dark:border-blue-800 transition-colors"
+                        title={`Download ${oracle} data as JSON`}
+                      >
+                        <Download className="w-3 h-3" />
+                        {oracle.replace('-oracle', '')}
+                      </button>
+                    ))}
+                    {message.metadata?.oracleData && (
+                      <button
+                        onClick={() => downloadAllOracleData(message.metadata.oracleData)}
+                        className="flex items-center gap-1 px-2 py-1 text-xs bg-green-50 hover:bg-green-100 dark:bg-green-900/20 dark:hover:bg-green-900/40 text-green-700 dark:text-green-300 rounded border border-green-200 dark:border-green-800 transition-colors"
+                        title="Download all oracle data as JSON"
+                      >
+                        <Download className="w-3 h-3" />
+                        All Data
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
             </div>

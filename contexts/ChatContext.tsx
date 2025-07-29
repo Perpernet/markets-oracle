@@ -75,6 +75,17 @@ interface Message {
     fileTransparency?: any[]; // Added for transparency information
     serviceMode?: string; // Added for service mode tracking
     systemPrompt?: string; // Added for system prompt tracking
+    // PDF parsing and vision usage tracking
+    pdfParsing?: {
+      cost: number;
+      description: string;
+    };
+    visionUsage?: {
+      tokens: number;
+      cost: number;
+      model: string;
+    };
+    totalSessionCost?: number;
   };
 }
 
@@ -524,9 +535,8 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
       const responseText = await response.text();
       console.log('📄 Raw response received:', responseText.substring(0, 200));
       
-      let responseData;
-      try {
-        responseData = JSON.parse(responseText);
+              try {
+          responseData = JSON.parse(responseText);
         console.log('📄 JSON response received:', responseData);
       } catch (parseError) {
         console.error('❌ JSON Parse Error:', parseError);
@@ -545,20 +555,62 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
       console.log('📝 Non-streaming content received:', assistantContent);
     }
         
+      // Debug oracle data in ChatContext
+      console.log('🔮 CHATCONTEXT ORACLE DATA:', {
+        hasResponseData: !!responseData,
+        hasOracleData: !!responseData?.oracleData,
+        oracleData: responseData?.oracleData,
+        responseKeys: responseData ? Object.keys(responseData) : []
+      });
+      
       // Final update with complete assistant response
         setMessages(prev => 
-          prev.map((msg: Message) => 
-            msg.id === assistantMessageId ? {
-              ...msg,
-            content: assistantContent,
-              metadata: { 
+          prev.map((msg: Message) => {
+            if (msg.id === assistantMessageId) {
+              // Extract cost and token data from token manager response
+              const tokenManagerData = responseData?.token_manager;
+              const cost = tokenManagerData?.cost_estimate || 0;
+              const tokens = tokenManagerData?.total_tokens || 0;
+              const inputTokens = tokenManagerData?.breakdown?.conversation || 0;
+              const outputTokens = tokens - inputTokens;
+              
+              const finalMetadata = { 
                 ...msg.metadata, 
-              oracleEnrichment: (options.oracleServices || []).length > 0 ? 'enriched' : 'none',
-              oracleServices: options.oracleServices || [],
-              fileTransparency: fileTransparency.length > 0 ? fileTransparency : undefined
-              }
-            } : msg
-          )
+                oracleEnrichment: (options.oracleServices || []).length > 0 ? 'enriched' : 'none',
+                oracleServices: options.oracleServices || [],
+                fileTransparency: fileTransparency.length > 0 ? fileTransparency : undefined,
+                oracleData: responseData?.oracleData || undefined,
+                // Store real cost and token data
+                cost: cost,
+                tokens: {
+                  total: tokens,
+                  input: inputTokens,
+                  output: outputTokens
+                },
+                model: options.model || selectedModel,
+                // Add PDF parsing cost data
+                pdfParsing: responseData?.pdf_parsing || undefined,
+                visionUsage: responseData?.vision_usage || undefined,
+                totalSessionCost: responseData?.total_session_cost || cost
+              };
+              
+              console.log('🔮 FINAL MESSAGE METADATA:', {
+                hasOracleData: !!finalMetadata.oracleData,
+                oracleData: finalMetadata.oracleData,
+                oracleServices: finalMetadata.oracleServices,
+                cost: finalMetadata.cost,
+                tokens: finalMetadata.tokens,
+                model: finalMetadata.model
+              });
+              
+              return {
+                ...msg,
+                content: assistantContent,
+                metadata: finalMetadata
+              };
+            }
+            return msg;
+          })
         );
 
       // 🧮 TOKEN MANAGER INTEGRATION - Update token usage from response

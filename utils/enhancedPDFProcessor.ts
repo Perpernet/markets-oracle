@@ -176,7 +176,7 @@ export class EnhancedPDFProcessor {
 
       console.log(`✅ Enhanced PDF processing complete in ${totalProcessingTime}ms`);
       console.log(`📊 Document type: ${advancedData.documentType}`);
-      console.log(`📊 Tables found: ${enhancedData.extractedTables.length}`);
+      console.log(`📊 Tables found: ${advancedData.extractedTables.length}`);
       console.log(`📊 Images detected: ${advancedData.detectedImages.length}`);
       console.log(`📊 Layout elements: ${advancedData.layoutElements.length}`);
       console.log(`📊 Confidence: ${(advancedData.confidence * 100).toFixed(1)}%`);
