@@ -1680,7 +1680,15 @@ const ChatInterface: React.FC = () => {
                 {/* Industry-Standard Welcome Card - Mobile Optimized */}
                 {showPromotionalCard && isClient && (
                   <div className="w-full max-w-4xl mx-auto px-2 sm:px-4 lg:px-8">
-                    <div className="relative bg-white/95 dark:bg-gray-900/95 welcome-card-backdrop border border-gray-200/60 dark:border-gray-700/60 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden welcome-card-animate">
+                    <div 
+                      className="relative bg-white/95 dark:bg-gray-900/95 welcome-card-backdrop border border-gray-200/60 dark:border-gray-700/60 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden welcome-card-animate"
+                      onClick={(e) => {
+                        // Close card when clicking outside the content area
+                        if (e.target === e.currentTarget) {
+                          handleClosePromotionalCard();
+                        }
+                      }}
+                    >
                       {/* Enhanced Background Gradient */}
                       <div className="absolute inset-0 bg-gradient-to-br from-blue-50/50 via-indigo-50/30 to-purple-50/50 dark:from-blue-900/20 dark:via-indigo-900/10 dark:to-purple-900/20 pointer-events-none" />
                       
@@ -1692,15 +1700,35 @@ const ChatInterface: React.FC = () => {
                           console.log('🔘 Close button clicked - event handled');
                           handleClosePromotionalCard();
                         }}
-                        className="absolute top-3 right-3 sm:top-6 sm:right-6 z-50 p-2 sm:p-3 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg sm:rounded-xl hover:bg-gray-100/80 dark:hover:bg-gray-800/80 transition-all duration-200 backdrop-blur-sm border border-gray-200/50 dark:border-gray-700/50 hover:border-gray-300/50 dark:hover:border-gray-600/50 cursor-pointer min-w-[44px] min-h-[44px] flex items-center justify-center"
+                        className="absolute top-2 right-2 sm:top-4 sm:right-4 z-[60] p-3 text-gray-600 hover:text-gray-800 dark:text-gray-300 dark:hover:text-gray-100 rounded-full bg-white/90 dark:bg-gray-800/90 hover:bg-white dark:hover:bg-gray-800 transition-all duration-200 shadow-lg border border-gray-200/50 dark:border-gray-700/50 hover:border-gray-300/50 dark:hover:border-gray-600/50 cursor-pointer min-w-[48px] min-h-[48px] flex items-center justify-center backdrop-blur-sm"
                         aria-label="Close welcome card"
                         type="button"
                         title="Close welcome card"
                       >
-                        <X className="w-5 h-5" />
+                        <X className="w-6 h-6" />
                       </button>
                       
                       <div className="relative z-10 p-4 sm:p-8 lg:p-12">
+                        {/* Mobile Close Button in Header */}
+                        {isMobile && (
+                          <div className="flex justify-end mb-4">
+                            <button
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                console.log('🔘 Mobile close button clicked');
+                                handleClosePromotionalCard();
+                              }}
+                              className="p-2 text-gray-600 hover:text-gray-800 dark:text-gray-300 dark:hover:text-gray-100 rounded-full bg-white/80 dark:bg-gray-800/80 hover:bg-white dark:hover:bg-gray-800 transition-all duration-200 shadow-md border border-gray-200/50 dark:border-gray-700/50 min-w-[40px] min-h-[40px] flex items-center justify-center"
+                              aria-label="Close welcome card"
+                              type="button"
+                              title="Close welcome card"
+                            >
+                              <X className="w-5 h-5" />
+                            </button>
+                          </div>
+                        )}
+                        
                         {/* Header Section */}
                         <div className="text-center mb-6 sm:mb-8 lg:mb-10">
                           {/* Enhanced Icon Container */}
@@ -1771,13 +1799,33 @@ const ChatInterface: React.FC = () => {
                         </div>
                         
                         {/* Call to Action Section - Mobile Optimized */}
-                        <div className="mt-6 sm:mt-8 lg:mt-10 text-center">
+                        <div className="mt-6 sm:mt-8 lg:mt-10 text-center space-y-3">
                           <div className="inline-flex items-center space-x-2 px-3 sm:px-4 py-2 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/30 dark:to-indigo-900/30 rounded-full border border-blue-200/50 dark:border-blue-700/50">
                             <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse" />
                             <span className="text-xs sm:text-sm font-medium text-blue-700 dark:text-blue-300">
                               {isMobile ? 'Ready to start? Type below' : 'Ready to get started? Type your message below'}
                             </span>
                           </div>
+                          
+                          {/* Mobile Close Hint */}
+                          {isMobile && (
+                            <div className="text-center">
+                              <button
+                                onClick={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  console.log('🔘 Mobile hint close button clicked');
+                                  handleClosePromotionalCard();
+                                }}
+                                className="inline-flex items-center space-x-2 px-4 py-2 text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 transition-colors"
+                                aria-label="Close welcome card"
+                                type="button"
+                              >
+                                <X className="w-4 h-4" />
+                                <span>Close welcome card</span>
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
