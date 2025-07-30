@@ -1403,7 +1403,7 @@ const ChatInterface: React.FC = () => {
                 <TemperatureControl
                   temperature={temperature}
                   onTemperatureChange={setTemperature}
-                  selectedModel={selectedModel}
+                  selectedModel={typeof selectedModel === 'string' ? selectedModel : selectedModel?.id || selectedModel?.name}
                 />
 
               </div>
