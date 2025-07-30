@@ -244,7 +244,10 @@ class DynamicConfigManager {
     try {
       console.log('🔧 Loading models from IO.NET API...');
       
-      const apiToken = process.env.IO_NET_API_TOKEN || throw new Error('IO_NET_API_TOKEN is not set');
+      const apiToken = process.env.IO_NET_API_TOKEN;
+      if (!apiToken) {
+        throw new Error('IO_NET_API_TOKEN is not set');
+      }
       
       const response = await fetch('https://api.intelligence.io.solutions/api/v1/models', {
         method: 'GET',
