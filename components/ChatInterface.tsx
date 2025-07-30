@@ -1677,14 +1677,14 @@ const ChatInterface: React.FC = () => {
           {messages.length === 0 ? (
             <div className="flex items-center justify-center h-full min-h-[600px] px-4 sm:px-6 lg:px-8">
               <div className="w-full max-w-6xl mx-auto">
-                {/* Industry-Standard Welcome Card - Optimized for All Resolutions */}
+                {/* Industry-Standard Welcome Card - Mobile Optimized */}
                 {showPromotionalCard && isClient && (
-                  <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="relative bg-white/95 dark:bg-gray-900/95 welcome-card-backdrop border border-gray-200/60 dark:border-gray-700/60 rounded-3xl shadow-2xl overflow-hidden welcome-card-animate">
+                  <div className="w-full max-w-4xl mx-auto px-2 sm:px-4 lg:px-8">
+                    <div className="relative bg-white/95 dark:bg-gray-900/95 welcome-card-backdrop border border-gray-200/60 dark:border-gray-700/60 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden welcome-card-animate">
                       {/* Enhanced Background Gradient */}
                       <div className="absolute inset-0 bg-gradient-to-br from-blue-50/50 via-indigo-50/30 to-purple-50/50 dark:from-blue-900/20 dark:via-indigo-900/10 dark:to-purple-900/20 pointer-events-none" />
                       
-                      {/* Close Button - Premium Position */}
+                      {/* Close Button - Mobile Accessible Position */}
                       <button
                         onClick={(e) => {
                           e.preventDefault();
@@ -1692,7 +1692,7 @@ const ChatInterface: React.FC = () => {
                           console.log('🔘 Close button clicked - event handled');
                           handleClosePromotionalCard();
                         }}
-                        className="absolute top-6 right-6 z-50 p-3 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-xl hover:bg-gray-100/80 dark:hover:bg-gray-800/80 transition-all duration-200 backdrop-blur-sm border border-gray-200/50 dark:border-gray-700/50 hover:border-gray-300/50 dark:hover:border-gray-600/50 cursor-pointer"
+                        className="absolute top-3 right-3 sm:top-6 sm:right-6 z-50 p-2 sm:p-3 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg sm:rounded-xl hover:bg-gray-100/80 dark:hover:bg-gray-800/80 transition-all duration-200 backdrop-blur-sm border border-gray-200/50 dark:border-gray-700/50 hover:border-gray-300/50 dark:hover:border-gray-600/50 cursor-pointer min-w-[44px] min-h-[44px] flex items-center justify-center"
                         aria-label="Close welcome card"
                         type="button"
                         title="Close welcome card"
@@ -1700,82 +1700,82 @@ const ChatInterface: React.FC = () => {
                         <X className="w-5 h-5" />
                       </button>
                       
-                      <div className="relative z-10 p-8 sm:p-10 lg:p-12">
+                      <div className="relative z-10 p-4 sm:p-8 lg:p-12">
                         {/* Header Section */}
-                        <div className="text-center mb-8 sm:mb-10">
+                        <div className="text-center mb-6 sm:mb-8 lg:mb-10">
                           {/* Enhanced Icon Container */}
-                          <div className="inline-flex items-center justify-center w-20 h-20 sm:w-24 sm:h-24 mb-6 bg-gradient-to-br from-blue-500/10 via-indigo-500/10 to-purple-500/10 dark:from-blue-400/20 dark:via-indigo-400/20 dark:to-purple-400/20 rounded-2xl border border-blue-200/30 dark:border-blue-700/30 shadow-lg">
-                            <Code className="w-10 h-10 sm:w-12 sm:h-12 text-blue-600 dark:text-blue-400" />
+                          <div className="inline-flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 mb-4 sm:mb-6 bg-gradient-to-br from-blue-500/10 via-indigo-500/10 to-purple-500/10 dark:from-blue-400/20 dark:via-indigo-400/20 dark:to-purple-400/20 rounded-xl sm:rounded-2xl border border-blue-200/30 dark:border-blue-700/30 shadow-lg">
+                            <Code className="w-8 h-8 sm:w-10 sm:h-10 lg:w-12 lg:h-12 text-blue-600 dark:text-blue-400" />
                       </div>
                       
                           {/* Enhanced Typography */}
-                          <h2 className="welcome-title font-bold text-gray-900 dark:text-white mb-4 tracking-tight">
+                          <h2 className="welcome-title font-bold text-gray-900 dark:text-white mb-3 sm:mb-4 tracking-tight text-xl sm:text-2xl lg:text-3xl">
                             Welcome to{' '}
                             <span className="bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 bg-clip-text text-transparent">
                               Oraicle
                             </span>
                       </h2>
                           
-                          <p className="text-base sm:text-lg text-gray-600 dark:text-gray-300 max-w-2xl mx-auto leading-relaxed">
+                          <p className="text-sm sm:text-base lg:text-lg text-gray-600 dark:text-gray-300 max-w-2xl mx-auto leading-relaxed px-2">
                             The most advanced AI platform with industry-leading models and oracles.{' '}
                             <span className="font-semibold text-gray-900 dark:text-white">
-                          {serviceMode === 'models-only' && 'RAW Response AI Models & Oracles - Unprocessed data'}
-                          {serviceMode === 'custom-agents' && 'Platform AI Agents - Full service solution'}
+                          {serviceMode === 'models-only' && (isMobile ? 'RAW AI Models & Oracles' : 'RAW Response AI Models & Oracles - Unprocessed data')}
+                          {serviceMode === 'custom-agents' && (isMobile ? 'Platform AI Agents' : 'Platform AI Agents - Full service solution')}
                         </span>
                       </p>
                         </div>
                         
-                        {/* Enhanced Feature Grid - Responsive Design */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
+                        {/* Enhanced Feature Grid - Mobile Optimized */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6 lg:gap-8">
                           {/* Best Prices Feature */}
-                          <div className="group relative bg-white/70 dark:bg-gray-800/70 backdrop-blur-sm border border-gray-200/60 dark:border-gray-700/60 rounded-2xl p-6 sm:p-8 feature-card-hover hover:border-green-300/60 dark:hover:border-green-600/60">
-                            <div className="absolute inset-0 bg-gradient-to-br from-green-50/50 to-emerald-50/50 dark:from-green-900/20 dark:to-emerald-900/20 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                          <div className="group relative bg-white/70 dark:bg-gray-800/70 backdrop-blur-sm border border-gray-200/60 dark:border-gray-700/60 rounded-xl sm:rounded-2xl p-4 sm:p-6 lg:p-8 feature-card-hover hover:border-green-300/60 dark:hover:border-green-600/60">
+                            <div className="absolute inset-0 bg-gradient-to-br from-green-50/50 to-emerald-50/50 dark:from-green-900/20 dark:to-emerald-900/20 rounded-xl sm:rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                             <div className="relative z-10">
-                              <div className="w-12 h-12 sm:w-14 sm:h-14 mb-4 bg-gradient-to-br from-green-100 to-emerald-100 dark:from-green-900/40 dark:to-emerald-900/40 rounded-xl flex items-center justify-center shadow-sm">
-                                <DollarSign className="w-6 h-6 sm:w-7 sm:h-7 text-green-600 dark:text-green-400" />
+                              <div className="w-10 h-10 sm:w-12 sm:h-12 lg:w-14 lg:h-14 mb-3 sm:mb-4 bg-gradient-to-br from-green-100 to-emerald-100 dark:from-green-900/40 dark:to-emerald-900/40 rounded-lg sm:rounded-xl flex items-center justify-center shadow-sm">
+                                <DollarSign className="w-5 h-5 sm:w-6 sm:h-6 lg:w-7 lg:h-7 text-green-600 dark:text-green-400" />
                           </div>
-                              <h3 className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white mb-3">Best Prices</h3>
-                              <p className="text-sm sm:text-base text-gray-600 dark:text-gray-300 leading-relaxed">
+                              <h3 className="text-base sm:text-lg lg:text-xl font-bold text-gray-900 dark:text-white mb-2 sm:mb-3">Best Prices</h3>
+                              <p className="text-xs sm:text-sm lg:text-base text-gray-600 dark:text-gray-300 leading-relaxed">
                                 Guaranteed lowest rates with our simple pay-per-use model. No hidden fees, transparent pricing.
                               </p>
                             </div>
                         </div>
                         
                           {/* Oracles Included Feature */}
-                          <div className="group relative bg-white/70 dark:bg-gray-800/70 backdrop-blur-sm border border-gray-200/60 dark:border-gray-700/60 rounded-2xl p-6 sm:p-8 feature-card-hover hover:border-purple-300/60 dark:hover:border-purple-600/60">
-                            <div className="absolute inset-0 bg-gradient-to-br from-purple-50/50 to-violet-50/50 dark:from-purple-900/20 dark:to-violet-900/20 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                          <div className="group relative bg-white/70 dark:bg-gray-800/70 backdrop-blur-sm border border-gray-200/60 dark:border-gray-700/60 rounded-xl sm:rounded-2xl p-4 sm:p-6 lg:p-8 feature-card-hover hover:border-purple-300/60 dark:hover:border-purple-600/60">
+                            <div className="absolute inset-0 bg-gradient-to-br from-purple-50/50 to-violet-50/50 dark:from-purple-900/20 dark:to-violet-900/20 rounded-xl sm:rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                             <div className="relative z-10">
-                              <div className="w-12 h-12 sm:w-14 sm:h-14 mb-4 bg-gradient-to-br from-purple-100 to-violet-100 dark:from-purple-900/40 dark:to-violet-900/40 rounded-xl flex items-center justify-center shadow-sm">
-                                <Search className="w-6 h-6 sm:w-7 sm:h-7 text-purple-600 dark:text-purple-400" />
+                              <div className="w-10 h-10 sm:w-12 sm:h-12 lg:w-14 lg:h-14 mb-3 sm:mb-4 bg-gradient-to-br from-purple-100 to-violet-100 dark:from-purple-900/40 dark:to-violet-900/40 rounded-lg sm:rounded-xl flex items-center justify-center shadow-sm">
+                                <Search className="w-5 h-5 sm:w-6 sm:h-6 lg:w-7 lg:h-7 text-purple-600 dark:text-purple-400" />
                           </div>
-                              <h3 className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white mb-3">Oracles Included</h3>
-                              <p className="text-sm sm:text-base text-gray-600 dark:text-gray-300 leading-relaxed">
+                              <h3 className="text-base sm:text-lg lg:text-xl font-bold text-gray-900 dark:text-white mb-2 sm:mb-3">Oracles Included</h3>
+                              <p className="text-xs sm:text-sm lg:text-base text-gray-600 dark:text-gray-300 leading-relaxed">
                                 Web search & real-time data access included. No separate billing for oracle services.
                               </p>
                             </div>
                         </div>
                         
                           {/* 100% Private Feature */}
-                          <div className="group relative bg-white/70 dark:bg-gray-800/70 backdrop-blur-sm border border-gray-200/60 dark:border-gray-700/60 rounded-2xl p-6 sm:p-8 feature-card-hover hover:border-blue-300/60 dark:hover:border-blue-600/60 sm:col-span-2 lg:col-span-1">
-                            <div className="absolute inset-0 bg-gradient-to-br from-blue-50/50 to-indigo-50/50 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
+                          <div className="group relative bg-white/70 dark:bg-gray-800/70 backdrop-blur-sm border border-gray-200/60 dark:border-gray-700/60 rounded-xl sm:rounded-2xl p-4 sm:p-6 lg:p-8 feature-card-hover hover:border-blue-300/60 dark:hover:border-blue-600/60 sm:col-span-2 lg:col-span-1">
+                            <div className="absolute inset-0 bg-gradient-to-br from-blue-50/50 to-indigo-50/50 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-xl sm:rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
                             <div className="relative z-10">
-                              <div className="w-12 h-12 sm:w-14 sm:h-14 mb-4 bg-gradient-to-br from-blue-100 to-indigo-100 dark:from-blue-900/40 dark:to-indigo-900/40 rounded-xl flex items-center justify-center shadow-sm">
-                                <Shield className="w-6 h-6 sm:w-7 sm:h-7 text-blue-600 dark:text-blue-400" />
+                              <div className="w-10 h-10 sm:w-12 sm:h-12 lg:w-14 lg:h-14 mb-3 sm:mb-4 bg-gradient-to-br from-blue-100 to-indigo-100 dark:from-blue-900/40 dark:to-indigo-900/40 rounded-lg sm:rounded-xl flex items-center justify-center shadow-sm">
+                                <Shield className="w-5 h-5 sm:w-6 sm:h-6 lg:w-7 lg:h-7 text-blue-600 dark:text-blue-400" />
                           </div>
-                              <h3 className="text-lg sm:text-xl font-bold text-gray-900 dark:text-white mb-3">100% Private</h3>
-                              <p className="text-sm sm:text-base text-gray-600 dark:text-gray-300 leading-relaxed">
+                              <h3 className="text-base sm:text-lg lg:text-xl font-bold text-gray-900 dark:text-white mb-2 sm:mb-3">100% Private</h3>
+                              <p className="text-xs sm:text-sm lg:text-base text-gray-600 dark:text-gray-300 leading-relaxed">
                                 Your data stays completely private with our zero logging guarantee and enterprise-grade security.
                               </p>
                             </div>
                           </div>
                         </div>
                         
-                        {/* Call to Action Section */}
-                        <div className="mt-8 sm:mt-10 text-center">
-                          <div className="inline-flex items-center space-x-2 px-4 py-2 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/30 dark:to-indigo-900/30 rounded-full border border-blue-200/50 dark:border-blue-700/50">
+                        {/* Call to Action Section - Mobile Optimized */}
+                        <div className="mt-6 sm:mt-8 lg:mt-10 text-center">
+                          <div className="inline-flex items-center space-x-2 px-3 sm:px-4 py-2 bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-900/30 dark:to-indigo-900/30 rounded-full border border-blue-200/50 dark:border-blue-700/50">
                             <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse" />
-                            <span className="text-sm font-medium text-blue-700 dark:text-blue-300">
-                              Ready to get started? Type your message below
+                            <span className="text-xs sm:text-sm font-medium text-blue-700 dark:text-blue-300">
+                              {isMobile ? 'Ready to start? Type below' : 'Ready to get started? Type your message below'}
                             </span>
                           </div>
                         </div>
