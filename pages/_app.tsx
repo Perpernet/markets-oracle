@@ -22,6 +22,27 @@ function MyApp({ Component, pageProps }: AppProps) {
         <title>Oraicle AI Chat</title>
         <meta name="description" content="AI chat with oracle capabilities" />
         <link rel="icon" href="/favicon.ico" />
+        
+        {/* Open Graph Meta Tags */}
+        <meta property="og:title" content="Oraicle AI Chat" />
+        <meta property="og:description" content="The most advanced AI platform with industry-leading models and oracles. RAW AI Models & Oracles - Unprocessed data for expert coders." />
+        <meta property="og:image" content="/oraicle-og-image.jpg" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content="https://oraicle-chat-2025-01-17-final.vercel.app" />
+        <meta property="og:site_name" content="Oraicle" />
+        
+        {/* Twitter Card Meta Tags */}
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content="Oraicle AI Chat" />
+        <meta name="twitter:description" content="The most advanced AI platform with industry-leading models and oracles. RAW AI Models & Oracles - Unprocessed data for expert coders." />
+        <meta name="twitter:image" content="/oraicle-og-image.jpg" />
+        
+        {/* Additional Meta Tags */}
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="theme-color" content="#3B82F6" />
+        <meta name="keywords" content="AI, chat, oracle, models, artificial intelligence, machine learning, natural language processing" />
       </Head>
       
       <Script id="dark-mode-script" strategy="beforeInteractive">
