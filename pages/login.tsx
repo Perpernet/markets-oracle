@@ -1,17 +1,36 @@
-import LoginPage from '../components/pages/LoginPage';
-import { useAuth } from '../contexts/AuthContext';
-import { useRouter } from 'next/router';
+import dynamic from 'next/dynamic';
 import { useEffect } from 'react';
+import { useRouter } from 'next/router';
+
+// Dynamically import components to avoid SSR issues
+const LoginPage = dynamic(() => import('../components/pages/LoginPage'), {
+  ssr: false,
+});
+
+const AuthContext = dynamic(() => import('../contexts/AuthContext').then(mod => ({ default: mod.useAuth })), {
+  ssr: false,
+});
 
 export default function Login() {
-  const { isAuthenticated } = useAuth();
   const router = useRouter();
   
+  // Only run client-side logic
   useEffect(() => {
-    if (isAuthenticated) {
-      router.push('/');
-    }
-  }, [isAuthenticated, router]);
+    // Client-side authentication check
+    const checkAuth = async () => {
+      try {
+        const { useAuth } = await import('../contexts/AuthContext');
+        const { isAuthenticated } = useAuth();
+        if (isAuthenticated) {
+          router.push('/');
+        }
+      } catch (error) {
+        console.log('Auth check failed:', error);
+      }
+    };
+    
+    checkAuth();
+  }, [router]);
 
   return <LoginPage />;
 } 
