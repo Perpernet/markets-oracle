@@ -1168,13 +1168,48 @@ const ChatInterface: React.FC = () => {
 
   return (
     <div className="flex h-screen bg-gray-50 dark:bg-gray-900">
+      {/* Mobile Header - Always visible on mobile */}
+      {isMobile && (
+        <div className="fixed top-0 left-0 right-0 z-40 bg-white/95 dark:bg-gray-800/95 backdrop-blur-sm border-b border-gray-200 dark:border-gray-700">
+          <div className="flex items-center justify-between px-4 py-3">
+            <div className="flex items-center space-x-3">
+              <button
+                onClick={() => setShowMobileSettings(true)}
+                className="p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white rounded-lg"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <div className="flex items-center space-x-2">
+                <div className="w-8 h-8 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-lg flex items-center justify-center">
+                  <Cpu className="w-4 h-4 text-white" />
+                </div>
+                <h1 className="text-lg font-bold text-gray-900 dark:text-white">Oraicle</h1>
+              </div>
+            </div>
+            <div className="flex items-center space-x-2">
+              <button
+                onClick={handleNewChat}
+                className="p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white rounded-lg"
+              >
+                <Plus className="w-5 h-5" />
+              </button>
+              <button
+                onClick={() => setIsHistoryOpen(true)}
+                className="p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white rounded-lg"
+              >
+                <History className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Sidebar */}
       <div className={`${isMobile ? (showMobileSettings ? 'fixed inset-0 z-50' : 'hidden') : 'w-80'} bg-white dark:bg-gray-800 border-r border-gray-200 dark:border-gray-700 flex flex-col`}>
         {/* Sidebar Header */}
-        <div className="p-6 border-b border-gray-200 dark:border-gray-700">
+        <div className={`p-6 border-b border-gray-200 dark:border-gray-700 ${isMobile ? 'pt-20' : ''}`}>
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
-              {/* Single clean branding without duplicate logo */}
               <div className="w-8 h-8 bg-gradient-to-br from-blue-600 to-indigo-600 rounded-lg flex items-center justify-center">
                 <Cpu className="w-4 h-4 text-white" />
               </div>
@@ -1188,12 +1223,12 @@ const ChatInterface: React.FC = () => {
               </div>
             </div>
             {isMobile && (
-            <button 
+              <button 
                 onClick={() => setShowMobileSettings(false)}
                 className="p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded-lg"
-            >
+              >
                 <X className="w-5 h-5" />
-            </button>
+              </button>
             )}
           </div>
         </div>
@@ -1572,9 +1607,10 @@ const ChatInterface: React.FC = () => {
       </div>
       
       {/* Main Chat Area */}
-      <div className="flex-1 flex flex-col">
-        {/* Functional Header with New Chat and History */}
-        <div className="border-b border-gray-200/50 dark:border-gray-700/50 bg-white/95 dark:bg-gray-800/95 backdrop-blur-sm sticky top-0 z-10">
+      <div className={`flex-1 flex flex-col ${isMobile ? 'pt-16' : ''}`}>
+        {/* Functional Header with New Chat and History - Hidden on mobile since we have fixed header */}
+        {!isMobile && (
+          <div className="border-b border-gray-200/50 dark:border-gray-700/50 bg-white/95 dark:bg-gray-800/95 backdrop-blur-sm sticky top-0 z-10">
           <div className="flex items-center justify-between px-6 py-4">
             {/* Left: Mobile Menu, Logo, and Navigation */}
             <div className="flex items-center space-x-6">
@@ -1634,6 +1670,7 @@ const ChatInterface: React.FC = () => {
             </div>
           </div>
         </div>
+        )}
 
         {/* Chat Messages Area */}
         <div className="flex-1 overflow-y-auto bg-gray-50/50 dark:bg-gray-900/50">
@@ -1945,7 +1982,7 @@ const ChatInterface: React.FC = () => {
             )}
 
             <div className="relative">
-              {/* Enhanced Input Field */}
+              {/* Enhanced Input Field - Mobile Optimized */}
               <div className="modern-input relative bg-gray-50/50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500/50">
                 <textarea
                   ref={inputRef}
@@ -1954,26 +1991,30 @@ const ChatInterface: React.FC = () => {
                   onKeyDown={handleInputKeyDown}
                   onPaste={handlePaste}
                   placeholder={
-                    serviceMode === 'models-only' 
-                      ? `RAW AI Models & Oracles - Unprocessed data for expert coders${supportsFileUpload(selectedModel) ? ' • Paste images or upload files' : ''}`
-                      : `Platform AI Agent${systemPrompt ? ': ' + systemPrompt.split('.')[0].substring(0, 30) + '...' : ' - Full service with custom prompts'}${supportsFileUpload(selectedModel) ? ' • Paste images or upload files' : ''}`
+                    isMobile 
+                      ? (serviceMode === 'models-only' 
+                          ? `RAW AI Models & Oracles${supportsFileUpload(selectedModel) ? ' • Upload files' : ''}`
+                          : `Platform AI Agent${supportsFileUpload(selectedModel) ? ' • Upload files' : ''}`)
+                      : (serviceMode === 'models-only' 
+                          ? `RAW AI Models & Oracles - Unprocessed data for expert coders${supportsFileUpload(selectedModel) ? ' • Paste images or upload files' : ''}`
+                          : `Platform AI Agent${systemPrompt ? ': ' + systemPrompt.split('.')[0].substring(0, 30) + '...' : ' - Full service with custom prompts'}${supportsFileUpload(selectedModel) ? ' • Paste images or upload files' : ''}`)
                   }
-                  className="w-full px-6 py-4 pr-16 bg-transparent text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 resize-none border-0 focus:ring-0 focus:outline-none font-medium"
+                  className="w-full px-4 sm:px-6 py-3 sm:py-4 pr-14 sm:pr-16 bg-transparent text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 resize-none border-0 focus:ring-0 focus:outline-none font-medium text-base"
                   rows={1}
                   disabled={isLoading}
                   maxLength={4000}
                   style={{ 
-                    minHeight: '56px', 
+                    minHeight: isMobile ? '48px' : '56px', 
                     lineHeight: '1.6',
-                    maxHeight: '160px'
+                    maxHeight: isMobile ? '120px' : '160px'
                   }}
                 />
                 
-                {/* Modern Send Button */}
+                {/* Modern Send Button - Mobile Optimized */}
                 <button
                   type="submit"
                   disabled={!input.trim() || isLoading}
-                  className="pro-button modern-button absolute right-3 top-1/2 transform -translate-y-1/2 p-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm disabled:shadow-none"
+                  className="pro-button modern-button absolute right-2 sm:right-3 top-1/2 transform -translate-y-1/2 p-2 sm:p-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm disabled:shadow-none"
                 >
                   {isLoading ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -1996,22 +2037,26 @@ const ChatInterface: React.FC = () => {
                 )}
               </div>
               
-              {/* Enhanced Input Meta */}
-              <div className="mt-3 flex items-center justify-between text-xs">
-                <div className="flex items-center space-x-4 text-gray-500 dark:text-gray-400">
-                  <span className="flex items-center space-x-1">
-                    <kbd className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-700 rounded text-xs font-mono">↵</kbd>
-                    <span>send</span>
-                  </span>
-                  <span className="flex items-center space-x-1">
-                    <kbd className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-700 rounded text-xs font-mono">⇧↵</kbd>
-                    <span>new line</span>
-                  </span>
-                  {supportsFileUpload(selectedModel) && (
-                    <span className="flex items-center space-x-1">
-                      <kbd className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-700 rounded text-xs font-mono">Ctrl+V</kbd>
-                      <span>paste image</span>
-                    </span>
+              {/* Enhanced Input Meta - Mobile Optimized */}
+              <div className="mt-3 flex flex-col sm:flex-row sm:items-center sm:justify-between text-xs space-y-2 sm:space-y-0">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-4 text-gray-500 dark:text-gray-400">
+                  {!isMobile && (
+                    <>
+                      <span className="flex items-center space-x-1">
+                        <kbd className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-700 rounded text-xs font-mono">↵</kbd>
+                        <span>send</span>
+                      </span>
+                      <span className="flex items-center space-x-1">
+                        <kbd className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-700 rounded text-xs font-mono">⇧↵</kbd>
+                        <span>new line</span>
+                      </span>
+                      {supportsFileUpload(selectedModel) && (
+                        <span className="flex items-center space-x-1">
+                          <kbd className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-700 rounded text-xs font-mono">Ctrl+V</kbd>
+                          <span>paste image</span>
+                        </span>
+                      )}
+                    </>
                   )}
                   {/* Service Mode Indicator */}
                   <span className={`flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium ${
@@ -2021,13 +2066,13 @@ const ChatInterface: React.FC = () => {
                     {serviceMode === 'models-only' && <Database className="w-3 h-3" />}
                     {serviceMode === 'custom-agents' && <Shield className="w-3 h-3" />}
                     <span>
-                      {serviceMode === 'models-only' && 'RAW Response'}
-                      {serviceMode === 'custom-agents' && 'Platform Agent'}
+                      {serviceMode === 'models-only' && (isMobile ? 'RAW' : 'RAW Response')}
+                      {serviceMode === 'custom-agents' && (isMobile ? 'Agent' : 'Platform Agent')}
                     </span>
                   </span>
                 </div>
                 
-                <div className="flex items-center space-x-4 text-gray-500 dark:text-gray-400">
+                <div className="flex items-center justify-between sm:justify-end space-x-4 text-gray-500 dark:text-gray-400">
                   <span className={input.length > 3500 ? 'text-orange-500' : ''}>{input.length}/4000</span>
                   <span className="text-green-600 dark:text-green-400">~${estimateRequestCost().toFixed(6)}</span>
                 </div>
