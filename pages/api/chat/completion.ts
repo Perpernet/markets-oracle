@@ -8,6 +8,7 @@ import { pdfPageSplitter } from '../../../utils/pdfPageSplitter';
 import { semanticJSONConverter } from '../../../utils/semanticJSONConverter';
 import { vectorDatabase } from '../../../utils/vectorDatabase';
 import { getTokenManager } from '../../../utils/tokenManager';
+import { detectAndSelectOracles } from '../../../utils/oracles';
 
 // Configure body size limits for file uploads
 export const config = {
@@ -765,7 +766,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   let modelEndpoint = 'unknown';
 
   try {
-    const { messages, files, model, temperature, systemPrompt: userSystemPrompt, oracleServices } = req.body;
+    const { messages, files, model, temperature, systemPrompt: userSystemPrompt, oracleServices, serviceMode } = req.body;
     
     console.log(`🚀 Chat completion request received`);
     console.log(`📝 Messages: ${messages?.length || 0}`);
@@ -773,6 +774,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     console.log(`🤖 Model: ${model || 'default'}`);
     console.log(`🧠 User System Prompt: ${userSystemPrompt ? 'Provided' : 'Not provided'}`);
     console.log(`🔮 Oracle Services: ${oracleServices?.length || 0} services`);
+    console.log(`🎯 Service Mode: ${serviceMode || 'models-only'}`);
 
     if (!messages || !Array.isArray(messages)) {
       return res.status(400).json({ error: 'Messages array is required' });
@@ -1130,14 +1132,76 @@ Be conversational and helpful while respecting the user's specific requests.`;
     console.log(`   💰 Model pricing: $${modelPricing.input}/1K input, $${modelPricing.output}/1K output`);
     console.log(`   🔧 Payload JSON: ${JSON.stringify(payload, null, 2)}`);
 
-    // 🔮 ORACLE INTEGRATION: Call oracles and provide data to AI
+    // 🔮 AUTOMATIC ORACLE DETECTION AND INTEGRATION (Platform AI Agents Only)
     let oracleData = {};
-    if (oracleServices && oracleServices.length > 0) {
-      console.log('🔮 Oracle services enabled:', oracleServices);
+    let finalOracleServices = oracleServices || [];
+    let autoDetectionResult = null;
+    
+    // 🎯 AUTOMATIC ORACLE DETECTION: Only for Platform AI Agents (custom-agents mode)
+    const isPlatformAgentMode = serviceMode === 'custom-agents';
+    const hasManualOracleSelection = oracleServices && oracleServices.length > 0;
+    
+    console.log(`🎯 Service mode check: ${isPlatformAgentMode ? 'Platform AI Agents' : 'RAW Response'}`);
+    console.log(`🔮 Manual oracle selection: ${hasManualOracleSelection ? 'Yes' : 'No'}`);
+    
+    if (isPlatformAgentMode && !hasManualOracleSelection) {
+      console.log('🔍 Platform AI Agents mode detected - performing automatic oracle detection...');
+      
+      const autoDetection = detectAndSelectOracles(lastUserMessage);
+      autoDetectionResult = {
+        wasAutomatic: true,
+        shouldUseOracles: autoDetection.shouldUseOracles,
+        reason: autoDetection.reason,
+        selectedOracles: autoDetection.selectedOracles,
+        analysis: {
+          domain: autoDetection.analysis.domain,
+          intent: autoDetection.analysis.intent,
+          confidence: autoDetection.analysis.confidence,
+          entities: autoDetection.analysis.entities,
+          requiresRealTimeData: autoDetection.analysis.requiresRealTimeData
+        }
+      };
+      
+      console.log('🎯 Automatic oracle detection result:', {
+        shouldUseOracles: autoDetection.shouldUseOracles,
+        reason: autoDetection.reason,
+        selectedOracles: autoDetection.selectedOracles,
+        analysis: {
+          domain: autoDetection.analysis.domain,
+          intent: autoDetection.analysis.intent,
+          confidence: autoDetection.analysis.confidence,
+          entities: autoDetection.analysis.entities
+        }
+      });
+      
+      if (autoDetection.shouldUseOracles && autoDetection.selectedOracles.length > 0) {
+        finalOracleServices = autoDetection.selectedOracles;
+        console.log(`✅ Automatically selected oracles: ${finalOracleServices.join(', ')}`);
+        console.log(`📝 Reason: ${autoDetection.reason}`);
+      } else {
+        console.log('ℹ️ No oracles automatically selected - proceeding without oracle data');
+      }
+    } else if (hasManualOracleSelection) {
+      console.log('🔮 Manual oracle selection detected:', oracleServices);
+      autoDetectionResult = {
+        wasAutomatic: false,
+        manuallySelected: oracleServices
+      };
+    } else if (!isPlatformAgentMode) {
+      console.log('ℹ️ RAW Response mode - automatic oracle detection disabled');
+      autoDetectionResult = {
+        wasAutomatic: false,
+        reason: 'RAW Response mode - manual oracle selection required'
+      };
+    }
+    
+    // 🔮 ORACLE INTEGRATION: Call oracles and provide data to AI
+    if (finalOracleServices && finalOracleServices.length > 0) {
+      console.log('🔮 Oracle services enabled:', finalOracleServices);
       
       try {
         // Call enabled oracles and collect data
-        for (const oracle of oracleServices) {
+        for (const oracle of finalOracleServices) {
           console.log(`🔮 Calling ${oracle}...`);
           
           let oracleResponse;
@@ -1630,6 +1694,7 @@ Be conversational and helpful while respecting the user's specific requests.`;
             }
           },
           oracleData: Object.keys(oracleData).length > 0 ? oracleData : undefined,
+          oracle_detection: autoDetectionResult,
           total_session_cost: totalCost + fileProcessingCost + pdfParsingCost,
           model: modelEndpoint,
           timestamp: new Date().toISOString()

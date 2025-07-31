@@ -124,7 +124,7 @@ export const ORACLE_PRICING = {
 
 // ===== ORACLE SELECTION UTILITIES =====
 
-// Analyze query and suggest appropriate oracles
+// Enhanced query analysis for automatic oracle selection
 export function analyzeQuery(query: string): {
   intent: string;
   domain: string;
@@ -132,26 +132,54 @@ export function analyzeQuery(query: string): {
   entities: string[];
   informationTypes: string[];
   confidence: number;
+  requiresRealTimeData: boolean;
+  suggestedOracles: string[];
 } {
   const lowerQuery = query.toLowerCase();
   
   // Determine intent
   let intent = 'information_retrieval';
-  if (lowerQuery.includes('compare') || lowerQuery.includes('vs')) intent = 'comparison';
-  if (lowerQuery.includes('analyze') || lowerQuery.includes('analysis')) intent = 'analysis';
-  if (lowerQuery.includes('predict') || lowerQuery.includes('forecast')) intent = 'prediction';
+  if (lowerQuery.includes('compare') || lowerQuery.includes('vs') || lowerQuery.includes('versus')) intent = 'comparison';
+  if (lowerQuery.includes('analyze') || lowerQuery.includes('analysis') || lowerQuery.includes('trend')) intent = 'analysis';
+  if (lowerQuery.includes('predict') || lowerQuery.includes('forecast') || lowerQuery.includes('outlook')) intent = 'prediction';
+  if (lowerQuery.includes('current') || lowerQuery.includes('latest') || lowerQuery.includes('now')) intent = 'real_time';
   
-  // Determine domain
+  // Enhanced domain detection
   let domain = 'general';
+  let requiresRealTimeData = false;
+  
+  // Finance domain detection
   if (lowerQuery.includes('stock') || lowerQuery.includes('price') || lowerQuery.includes('market') || 
-      lowerQuery.includes('crypto') || lowerQuery.includes('bitcoin') || lowerQuery.includes('trading')) {
+      lowerQuery.includes('crypto') || lowerQuery.includes('bitcoin') || lowerQuery.includes('trading') ||
+      lowerQuery.includes('earnings') || lowerQuery.includes('revenue') || lowerQuery.includes('profit') ||
+      lowerQuery.includes('dividend') || lowerQuery.includes('pe ratio') || lowerQuery.includes('market cap')) {
     domain = 'finance';
-  } else if (lowerQuery.includes('weather') || lowerQuery.includes('temperature') || 
-             lowerQuery.includes('forecast') || lowerQuery.includes('climate')) {
+    requiresRealTimeData = true;
+  }
+  
+  // Weather domain detection
+  if (lowerQuery.includes('weather') || lowerQuery.includes('temperature') || 
+      lowerQuery.includes('forecast') || lowerQuery.includes('climate') || lowerQuery.includes('humidity') ||
+      lowerQuery.includes('rain') || lowerQuery.includes('snow') || lowerQuery.includes('wind') ||
+      lowerQuery.includes('sunny') || lowerQuery.includes('cloudy') || lowerQuery.includes('storm')) {
     domain = 'weather';
-  } else if (lowerQuery.includes('news') || lowerQuery.includes('latest') || 
-             lowerQuery.includes('recent') || lowerQuery.includes('current')) {
+    requiresRealTimeData = true;
+  }
+  
+  // News/current events domain detection
+  if (lowerQuery.includes('news') || lowerQuery.includes('latest') || 
+      lowerQuery.includes('recent') || lowerQuery.includes('current') || lowerQuery.includes('breaking') ||
+      lowerQuery.includes('today') || lowerQuery.includes('this week') || lowerQuery.includes('update')) {
     domain = 'news';
+    requiresRealTimeData = true;
+  }
+  
+  // Technology domain detection
+  if (lowerQuery.includes('tech') || lowerQuery.includes('technology') || lowerQuery.includes('ai') ||
+      lowerQuery.includes('artificial intelligence') || lowerQuery.includes('machine learning') ||
+      lowerQuery.includes('software') || lowerQuery.includes('app') || lowerQuery.includes('startup')) {
+    domain = 'technology';
+    requiresRealTimeData = true;
   }
   
   // Determine complexity
@@ -160,23 +188,58 @@ export function analyzeQuery(query: string): {
   if (wordCount > 20) complexity = 'complex';
   else if (wordCount > 10) complexity = 'moderate';
   
-  // Extract entities
+  // Enhanced entity extraction
   const entities: string[] = [];
+  
+  // Stock symbols (1-5 uppercase letters)
   const stockSymbols = query.match(/\b[A-Z]{1,5}\b/g) || [];
-  const locations = query.match(/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*/g) || [];
-  entities.push(...stockSymbols, ...locations);
+  
+  // Company names (capitalized words)
+  const companyNames = query.match(/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*/g) || [];
+  
+  // Location names (capitalized words that might be cities/countries)
+  const locationKeywords = ['in', 'at', 'for', 'to', 'from', 'near', 'around'];
+  const locationMatches = query.match(/\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*/g) || [];
+  const locations = locationMatches.filter(loc => 
+    locationKeywords.some(keyword => 
+      query.toLowerCase().includes(`${keyword} ${loc.toLowerCase()}`)
+    )
+  );
+  
+  // Crypto symbols
+  const cryptoSymbols = query.match(/\b(BTC|ETH|USDT|BNB|ADA|DOT|LINK|LTC|BCH|XRP)\b/gi) || [];
+  
+  entities.push(...stockSymbols, ...companyNames, ...locations, ...cryptoSymbols);
   
   // Determine information types
   const informationTypes: string[] = [];
-  if (lowerQuery.includes('current') || lowerQuery.includes('now')) informationTypes.push('real-time');
-  if (lowerQuery.includes('historical') || lowerQuery.includes('past')) informationTypes.push('historical');
-  if (lowerQuery.includes('compare') || lowerQuery.includes('vs')) informationTypes.push('comparative');
+  if (lowerQuery.includes('current') || lowerQuery.includes('now') || lowerQuery.includes('live')) informationTypes.push('real-time');
+  if (lowerQuery.includes('historical') || lowerQuery.includes('past') || lowerQuery.includes('last year')) informationTypes.push('historical');
+  if (lowerQuery.includes('compare') || lowerQuery.includes('vs') || lowerQuery.includes('versus')) informationTypes.push('comparative');
+  if (lowerQuery.includes('trend') || lowerQuery.includes('pattern') || lowerQuery.includes('movement')) informationTypes.push('trend');
   
   // Calculate confidence
   let confidence = 0.5;
   if (domain !== 'general') confidence += 0.2;
   if (entities.length > 0) confidence += 0.2;
   if (intent !== 'information_retrieval') confidence += 0.1;
+  if (requiresRealTimeData) confidence += 0.1;
+  
+  // Suggest oracles based on analysis
+  const suggestedOracles: string[] = [];
+  
+  if (domain === 'finance' || stockSymbols.length > 0 || cryptoSymbols.length > 0) {
+    suggestedOracles.push('stock-oracle');
+  }
+  
+  if (domain === 'weather' || lowerQuery.includes('weather') || lowerQuery.includes('temperature')) {
+    suggestedOracles.push('weather-oracle');
+  }
+  
+  // Always suggest web oracle for additional context unless it's a very specific financial query
+  if (domain !== 'finance' || stockSymbols.length === 0) {
+    suggestedOracles.push('web-oracle');
+  }
   
   return {
     intent,
@@ -185,38 +248,117 @@ export function analyzeQuery(query: string): {
     entities,
     informationTypes,
     confidence: Math.min(confidence, 1.0),
+    requiresRealTimeData,
+    suggestedOracles,
   };
 }
 
-// Select optimal oracles based on query analysis
+// Enhanced oracle selection based on query analysis
 export function selectOptimalOracles(
   queryAnalysis: ReturnType<typeof analyzeQuery>,
   availableOracles: string[]
 ): string[] {
   const selectedOracles: string[] = [];
   
-  // Domain-based selection
-  if (queryAnalysis.domain === 'finance') {
-    if (availableOracles.includes('stock-oracle')) {
-      selectedOracles.push('stock-oracle');
-    }
-  } else if (queryAnalysis.domain === 'weather') {
-    if (availableOracles.includes('weather-oracle')) {
-      selectedOracles.push('weather-oracle');
+  // Use suggested oracles from analysis if available
+  if (queryAnalysis.suggestedOracles && queryAnalysis.suggestedOracles.length > 0) {
+    for (const suggestedOracle of queryAnalysis.suggestedOracles) {
+      if (availableOracles.includes(suggestedOracle) && !selectedOracles.includes(suggestedOracle)) {
+        selectedOracles.push(suggestedOracle);
+      }
     }
   }
   
-  // Always include web oracle for additional context
+  // Domain-based selection as fallback
+  if (selectedOracles.length === 0) {
+    if (queryAnalysis.domain === 'finance') {
+      if (availableOracles.includes('stock-oracle')) {
+        selectedOracles.push('stock-oracle');
+      }
+    } else if (queryAnalysis.domain === 'weather') {
+      if (availableOracles.includes('weather-oracle')) {
+        selectedOracles.push('weather-oracle');
+      }
+    }
+  }
+  
+  // Always include web oracle for additional context (unless already selected)
   if (availableOracles.includes('web-oracle') && !selectedOracles.includes('web-oracle')) {
-    selectedOracles.push('web-oracle');
+    // Only add web oracle if query requires real-time data or has high confidence
+    if (queryAnalysis.requiresRealTimeData || queryAnalysis.confidence > 0.6) {
+      selectedOracles.push('web-oracle');
+    }
   }
   
-  // If no specific oracle selected, default to web oracle
+  // If no specific oracle selected and confidence is low, default to web oracle
   if (selectedOracles.length === 0 && availableOracles.includes('web-oracle')) {
     selectedOracles.push('web-oracle');
   }
   
   return selectedOracles;
+}
+
+// ===== AUTOMATIC ORACLE DETECTION =====
+
+// Main function for automatic oracle detection and selection
+export function detectAndSelectOracles(
+  query: string,
+  availableOracles: string[] = ['web-oracle', 'stock-oracle', 'weather-oracle'],
+  autoEnable: boolean = true
+): {
+  selectedOracles: string[];
+  analysis: ReturnType<typeof analyzeQuery>;
+  shouldUseOracles: boolean;
+  reason: string;
+} {
+  console.log(`🔍 Analyzing query for automatic oracle selection: "${query}"`);
+  
+  // Analyze the query
+  const analysis = analyzeQuery(query);
+  console.log(`📊 Query analysis:`, {
+    domain: analysis.domain,
+    intent: analysis.intent,
+    confidence: analysis.confidence,
+    requiresRealTimeData: analysis.requiresRealTimeData,
+    suggestedOracles: analysis.suggestedOracles
+  });
+  
+  // Determine if we should use oracles
+  let shouldUseOracles = false;
+  let reason = '';
+  
+  if (analysis.requiresRealTimeData) {
+    shouldUseOracles = true;
+    reason = `Query requires real-time data (${analysis.domain} domain)`;
+  } else if (analysis.confidence > 0.7) {
+    shouldUseOracles = true;
+    reason = `High confidence query analysis (${analysis.confidence.toFixed(2)})`;
+  } else if (analysis.entities.length > 0) {
+    shouldUseOracles = true;
+    reason = `Query contains specific entities: ${analysis.entities.join(', ')}`;
+  } else if (analysis.domain !== 'general') {
+    shouldUseOracles = true;
+    reason = `Domain-specific query (${analysis.domain})`;
+  }
+  
+  // Select optimal oracles
+  const selectedOracles = shouldUseOracles && autoEnable 
+    ? selectOptimalOracles(analysis, availableOracles)
+    : [];
+  
+  console.log(`🎯 Oracle selection result:`, {
+    shouldUseOracles,
+    reason,
+    selectedOracles,
+    availableOracles
+  });
+  
+  return {
+    selectedOracles,
+    analysis,
+    shouldUseOracles,
+    reason
+  };
 }
 
 // ===== DEFAULT EXPORT =====
@@ -230,6 +372,7 @@ export default {
   getRegistryStats,
   analyzeQuery,
   selectOptimalOracles,
+  detectAndSelectOracles,
   ORACLE_CAPABILITIES,
   ORACLE_PRICING,
 }; 
