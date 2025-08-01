@@ -80,6 +80,7 @@ import { formatModelName, formatOracleName, getCategoryColor, getCategoryTextCol
 import FileTransparencyDisplay from './FileTransparencyDisplay';
 import { DocumentSessionHandler } from './DocumentSessionHandler';
 import KnowledgeBaseUpload from './KnowledgeBaseUpload';
+import KnowledgeBaseDocuments from './KnowledgeBaseDocuments';
 
 // Custom Dark Mode SVG Icon
 const DarkModeIcon: React.FC<{ className?: string }> = ({ className = "w-4 h-4" }) => (
@@ -1332,6 +1333,11 @@ const ChatInterface: React.FC = () => {
                       💡 Platform AI Agents will automatically use your uploaded documents to provide more relevant and informed responses.
                     </p>
                   </div>
+                  
+                  {/* Document Management */}
+                  <div className="mt-4">
+                    <KnowledgeBaseDocuments userId="demo-user" />
+                  </div>
                 </div>
               </div>
             </>
@@ -1492,39 +1498,41 @@ const ChatInterface: React.FC = () => {
             )}
           </div>
 
-          {/* Advanced Settings - Priority 1 Features */}
-          <div className="space-y-4">
-            {/* Collapsible Advanced Settings Header */}
-            <div className="bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-600 rounded-xl p-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <div className="p-1.5 rounded-lg bg-purple-100 dark:bg-purple-900/50">
-                    <Zap className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+          {/* Advanced Settings - Priority 1 Features - Hidden for Platform AI Agents */}
+          {serviceMode !== 'custom-agents' && (
+            <div className="space-y-4">
+              {/* Collapsible Advanced Settings Header */}
+              <div className="bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-600 rounded-xl p-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-2">
+                    <div className="p-1.5 rounded-lg bg-purple-100 dark:bg-purple-900/50">
+                      <Zap className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                    </div>
+                    <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Advanced Settings</h3>
                   </div>
-                  <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Advanced Settings</h3>
+                  <button
+                    onClick={() => setShowAdvancedSettings(!showAdvancedSettings)}
+                    className="text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
+                  >
+                    {showAdvancedSettings ? 'Hide' : 'Show'} Advanced
+                  </button>
                 </div>
-                <button
-                  onClick={() => setShowAdvancedSettings(!showAdvancedSettings)}
-                  className="text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
-                >
-                  {showAdvancedSettings ? 'Hide' : 'Show'} Advanced
-                </button>
               </div>
+
+              {/* Advanced Settings Content */}
+              {showAdvancedSettings && (
+                <div className="space-y-4 animate-in slide-in-from-top-2 duration-300">
+                  {/* Temperature Control */}
+                  <TemperatureControl
+                    temperature={temperature}
+                    onTemperatureChange={setTemperature}
+                    selectedModel={typeof selectedModel === 'string' ? selectedModel : selectedModel?.id || selectedModel?.name}
+                  />
+
+                </div>
+              )}
             </div>
-
-            {/* Advanced Settings Content */}
-            {showAdvancedSettings && (
-              <div className="space-y-4 animate-in slide-in-from-top-2 duration-300">
-                {/* Temperature Control */}
-                <TemperatureControl
-                  temperature={temperature}
-                  onTemperatureChange={setTemperature}
-                  selectedModel={typeof selectedModel === 'string' ? selectedModel : selectedModel?.id || selectedModel?.name}
-                />
-
-              </div>
-            )}
-          </div>
+          )}
           
           {/* Industry Standard: Testing Mode Toggle - Hidden for Platform AI Agents */}
           {serviceMode !== 'custom-agents' && (

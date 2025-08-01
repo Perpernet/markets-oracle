@@ -134,27 +134,94 @@ export default function KnowledgeBaseUpload({
   };
 
   /**
-   * Upload single file to API
+   * Upload single file using localStorage
    */
   const uploadFile = async (file: File): Promise<DocumentUploadResponse> => {
-    const formData = new FormData();
-    formData.append('file', file);
+    try {
+      // Import localStorage manager
+      const { localStorageManager } = await import('../utils/knowledgeBase/localStorageManager');
+      
+      // Validate file
+      const validation = localStorageManager.validateFile(file, 'demo-user');
+      if (!validation.isValid) {
+        return {
+          success: false,
+          status: 'error',
+          message: 'File validation failed',
+          error: validation.errors.join(', ')
+        };
+      }
 
-    const response = await fetch('/api/knowledge-base/upload', {
-      method: 'POST',
-      headers: {
-        'x-service-mode': 'custom-agents',
-        'x-user-id': 'demo-user' // TODO: Get from auth context
-      },
-      body: formData
-    });
+      // Extract content based on file type
+      let content = '';
+      
+      if (file.type === 'text/plain' || file.type === 'text/markdown') {
+        content = await file.text();
+      } else if (file.type === 'application/pdf') {
+        // For PDF, we'll need to process it
+        const arrayBuffer = await file.arrayBuffer();
+        const buffer = Buffer.from(arrayBuffer);
+        
+        // Import PDF processor
+        const { enhancedPDFProcessor } = await import('../utils/enhancedPDFProcessor');
+        const result = await enhancedPDFProcessor.processPDF(buffer);
+        content = result.text || '';
+      } else {
+        throw new Error(`Unsupported file type: ${file.type}`);
+      }
 
-    if (!response.ok) {
-      const errorData = await response.json();
-      throw new Error(errorData.message || 'Upload failed');
+      // Create document in localStorage
+      const document = await localStorageManager.createDocument(
+        'demo-user',
+        file.name,
+        file.type,
+        file.size,
+        content
+      );
+
+      // Process chunks asynchronously
+      processDocumentChunks(document.id, content).catch(error => {
+        console.error(`❌ Error processing chunks for document ${document.id}:`, error);
+        localStorageManager.updateDocumentStatus(document.id, 'demo-user', 'error', error.message);
+      });
+
+      return {
+        success: true,
+        documentId: document.id,
+        status: 'processing',
+        message: 'Document uploaded successfully and is being processed'
+      };
+
+    } catch (error) {
+      console.error('Upload error:', error);
+      return {
+        success: false,
+        status: 'error',
+        message: 'Upload failed',
+        error: error instanceof Error ? error.message : 'Unknown error'
+      };
     }
+  };
 
-    return await response.json();
+  /**
+   * Process document chunks asynchronously
+   */
+  const processDocumentChunks = async (documentId: string, content: string): Promise<void> => {
+    try {
+      const { localStorageManager } = await import('../utils/knowledgeBase/localStorageManager');
+      const { createDocumentChunks } = await import('../utils/knowledgeBase/chunkingStrategy');
+      
+      // Create chunks
+      const chunks = await createDocumentChunks(content, documentId);
+      
+      // Add chunks to document
+      await localStorageManager.addDocumentChunks(documentId, 'demo-user', chunks);
+      
+      console.log(`✅ Document chunks processed: ${documentId} (${chunks.length} chunks)`);
+    } catch (error) {
+      console.error(`❌ Chunk processing error for ${documentId}:`, error);
+      throw error;
+    }
   };
 
   /**
