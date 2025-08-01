@@ -50,7 +50,8 @@ import {
   Paperclip,
   ArrowLeft,
   Square,
-  Square as StopIcon
+  Square as StopIcon,
+  Upload
 } from 'lucide-react';
 import FileUpload from './FileUpload';
 import { supportsFileUpload, getMaxFilesPerRequest } from '../utils/modelCapabilities';
@@ -1235,26 +1236,105 @@ const ChatInterface: React.FC = () => {
        
         {/* Main Controls */}
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          {/* Model Selection */}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
-              AI Model
-            </label>
-            <ModelSelector 
-              selectedModel={typeof selectedModel === 'string' ? selectedModel : selectedModel.id} 
-              onModelChange={setSelectedModel}
-              selectedOracles={selectedServices}
-            />
-          </div>
-          
-          {/* Oracle Services */}
-          <div>
-            <OraicleServicesSelector
-              selectedServices={selectedServices}
-              onServicesChange={setSelectedServices}
-              disabled={isLoading}
-            />
-          </div>
+          {/* Conditional Controls based on Service Mode */}
+          {serviceMode === 'models-only' ? (
+            // RAW Response Mode - Show Model Selection and Oracle Services
+            <>
+              {/* Model Selection */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
+                  AI Model
+                </label>
+                <ModelSelector 
+                  selectedModel={typeof selectedModel === 'string' ? selectedModel : selectedModel.id} 
+                  onModelChange={setSelectedModel}
+                  selectedOracles={selectedServices}
+                />
+              </div>
+              
+              {/* Oracle Services */}
+              <div>
+                <OraicleServicesSelector
+                  selectedServices={selectedServices}
+                  onServicesChange={setSelectedServices}
+                  disabled={isLoading}
+                />
+              </div>
+            </>
+          ) : (
+            // Platform AI Agents Mode - Show Knowledge Base Upload
+            <>
+              {/* Knowledge Base Upload */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
+                  Knowledge Base
+                </label>
+                <div className="bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-600 rounded-lg p-4">
+                  <div className="flex items-center space-x-2 mb-3">
+                    <div className="p-1.5 rounded-lg bg-purple-100 dark:bg-purple-900/50">
+                      <FileText className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-medium text-gray-900 dark:text-white">
+                        Document Upload
+                      </h4>
+                      <p className="text-xs text-gray-600 dark:text-gray-400">
+                        Upload PDF and text files to enhance AI responses
+                      </p>
+                    </div>
+                  </div>
+                  
+                  {/* Upload Area */}
+                  <div className="space-y-3">
+                    <div 
+                      className="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-4 text-center hover:border-purple-400 dark:hover:border-purple-400 transition-colors cursor-pointer"
+                      onClick={() => setShowFileUpload(true)}
+                    >
+                      <Upload className="w-8 h-8 text-gray-400 mx-auto mb-2" />
+                      <p className="text-sm text-gray-600 dark:text-gray-400">
+                        Drop files here or click to upload
+                      </p>
+                      <p className="text-xs text-gray-500 dark:text-gray-500 mt-1">
+                        PDF, TXT, DOCX files supported
+                      </p>
+                    </div>
+                    
+                    {/* Uploaded Files Preview */}
+                    {selectedFiles.length > 0 && (
+                      <div className="space-y-2">
+                        <p className="text-xs font-medium text-gray-700 dark:text-gray-300">
+                          Uploaded Files ({selectedFiles.length})
+                        </p>
+                        {selectedFiles.map((file, index) => (
+                          <div key={index} className="flex items-center justify-between p-2 bg-white dark:bg-gray-800 rounded border border-gray-200 dark:border-gray-600">
+                            <div className="flex items-center space-x-2">
+                              <FileText className="w-4 h-4 text-gray-500" />
+                              <span className="text-xs text-gray-700 dark:text-gray-300 truncate">
+                                {file.name}
+                              </span>
+                            </div>
+                            <button
+                              onClick={() => handleRemoveFile(index)}
+                              className="p-1 text-red-500 hover:text-red-700 rounded"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  
+                  {/* Info Text */}
+                  <div className="mt-3 p-2 bg-blue-50 dark:bg-blue-900/20 rounded border border-blue-200 dark:border-blue-800">
+                    <p className="text-xs text-blue-700 dark:text-blue-300">
+                      💡 Platform AI Agents will automatically use your uploaded documents to provide more relevant and informed responses.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
           
           {/* System Prompt Selector - Industry Standard */}
           <div>
