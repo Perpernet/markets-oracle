@@ -79,6 +79,7 @@ import SessionDashboard from './SessionDashboard';
 import { formatModelName, formatOracleName, getCategoryColor, getCategoryTextColor } from '../utils/modelFormatter';
 import FileTransparencyDisplay from './FileTransparencyDisplay';
 import { DocumentSessionHandler } from './DocumentSessionHandler';
+import KnowledgeBaseUpload from './KnowledgeBaseUpload';
 
 // Custom Dark Mode SVG Icon
 const DarkModeIcon: React.FC<{ className?: string }> = ({ className = "w-4 h-4" }) => (
