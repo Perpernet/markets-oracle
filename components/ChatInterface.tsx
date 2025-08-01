@@ -1526,123 +1526,125 @@ const ChatInterface: React.FC = () => {
             )}
           </div>
           
-          {/* Industry Standard: Testing Mode Toggle */}
-          <div className="bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-600 rounded-xl p-4">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center space-x-2">
-                <div className={`p-1.5 rounded-lg ${isolatedTesting ? 'bg-green-100 dark:bg-green-900/50' : 'bg-blue-100 dark:bg-blue-900/50'}`}>
-                  <Terminal className={`w-4 h-4 ${isolatedTesting ? 'text-green-600 dark:text-green-400' : 'text-blue-600 dark:text-blue-400'}`} />
+          {/* Industry Standard: Testing Mode Toggle - Hidden for Platform AI Agents */}
+          {serviceMode !== 'custom-agents' && (
+            <div className="bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-600 rounded-xl p-4">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center space-x-2">
+                  <div className={`p-1.5 rounded-lg ${isolatedTesting ? 'bg-green-100 dark:bg-green-900/50' : 'bg-blue-100 dark:bg-blue-900/50'}`}>
+                    <Terminal className={`w-4 h-4 ${isolatedTesting ? 'text-green-600 dark:text-green-400' : 'text-blue-600 dark:text-blue-400'}`} />
+                  </div>
+                  <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Testing Mode</h3>
                 </div>
-                <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Testing Mode</h3>
-              </div>
-              <button
-                onClick={toggleTestingMode}
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 ${
-                  isolatedTesting 
-                    ? 'bg-green-600 focus:ring-green-500' 
-                    : 'bg-blue-600 focus:ring-blue-500'
-                }`}
-                title={isolatedTesting ? 'Currently: Isolated Testing (each model starts fresh)' : 'Currently: Conversation Mode (history preserved)'}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                    isolatedTesting ? 'translate-x-6' : 'translate-x-1'
+                <button
+                  onClick={toggleTestingMode}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 ${
+                    isolatedTesting 
+                      ? 'bg-green-600 focus:ring-green-500' 
+                      : 'bg-blue-600 focus:ring-blue-500'
                   }`}
-                />
-              </button>
-            </div>
-            <div className="text-xs">
-              {isolatedTesting ? (
-                <div className="space-y-2">
-                  <div className="flex items-center space-x-2">
-                    <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                    <span className="font-semibold text-green-700 dark:text-green-400">🧪 Isolated Testing Mode</span>
+                  title={isolatedTesting ? 'Currently: Isolated Testing (each model starts fresh)' : 'Currently: Conversation Mode (history preserved)'}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                      isolatedTesting ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+              <div className="text-xs">
+                {isolatedTesting ? (
+                  <div className="space-y-2">
+                    <div className="flex items-center space-x-2">
+                      <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                      <span className="font-semibold text-green-700 dark:text-green-400">🧪 Isolated Testing Mode</span>
+                    </div>
+                    <p className="text-gray-600 dark:text-gray-400 leading-relaxed">
+                      Perfect for A/B testing! Each model starts with a clean slate. Switch models to compare responses to the same prompt.
+                    </p>
+                    <div className="flex items-center space-x-1 text-green-600 dark:text-green-400">
+                      <span className="text-xs">✅ No memory contamination</span>
+                    </div>
                   </div>
-                  <p className="text-gray-600 dark:text-gray-400 leading-relaxed">
-                    Perfect for A/B testing! Each model starts with a clean slate. Switch models to compare responses to the same prompt.
-                  </p>
-                  <div className="flex items-center space-x-1 text-green-600 dark:text-green-400">
-                    <span className="text-xs">✅ No memory contamination</span>
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <div className="flex items-center space-x-2">
-                    <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-                    <span className="font-semibold text-blue-700 dark:text-blue-400">💬 Conversation Mode</span>
-                  </div>
-                  <p className="text-gray-600 dark:text-gray-400 leading-relaxed">
-                    Conversation history is preserved when switching models. Good for continuous discussions.
-                  </p>
-                  <div className="flex items-center space-x-1 text-blue-600 dark:text-blue-400">
-                    <span className="text-xs">🔗 Memory preserved across models</span>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-          
-          {/* Service Mode Selector - Compact Sidebar Version */}
-          <div className="bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-600 rounded-xl p-4">
-            <div className="flex items-center space-x-2 mb-3">
-              <div className={`p-1.5 rounded-lg ${
-                serviceMode === 'models-only' ? 'bg-blue-100 dark:bg-blue-900/50' : 'bg-purple-100 dark:bg-purple-900/50'
-              }`}>
-                {serviceMode === 'models-only' ? (
-                  <Database className={`w-4 h-4 ${serviceMode === 'models-only' ? 'text-blue-600 dark:text-blue-400' : 'text-purple-600 dark:text-purple-400'}`} />
                 ) : (
-                  <Shield className={`w-4 h-4 ${serviceMode === 'custom-agents' ? 'text-purple-600 dark:text-purple-400' : 'text-blue-600 dark:text-blue-400'}`} />
+                  <div className="space-y-2">
+                    <div className="flex items-center space-x-2">
+                      <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
+                      <span className="font-semibold text-blue-700 dark:text-blue-400">💬 Conversation Mode</span>
+                    </div>
+                    <p className="text-gray-600 dark:text-gray-400 leading-relaxed">
+                      Conversation history is preserved when switching models. Good for continuous discussions.
+                    </p>
+                    <div className="flex items-center space-x-1 text-blue-600 dark:text-blue-400">
+                      <span className="text-xs">🔗 Memory preserved across models</span>
+                    </div>
+                  </div>
                 )}
               </div>
-              <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Service Mode</h3>
             </div>
-            
-            <div className="space-y-2">
-              {Object.values(SERVICE_MODES).map((mode) => {
-                const IconComponent = mode.icon;
-                const isSelected = serviceMode === mode.id;
-                
-                return (
-                  <button
-                    key={mode.id}
-                    onClick={() => {
-                      setServiceMode(mode.id);
-                      toast.success(`Switched to ${mode.name}`);
-                    }}
-                    className={`w-full p-3 text-left border rounded-lg transition-all hover:shadow-sm ${
-                      isSelected
-                        ? `border-${mode.color}-500 bg-${mode.color}-50 dark:bg-${mode.color}-900/20`
-                        : 'border-gray-200 dark:border-gray-600 hover:border-gray-300 dark:hover:border-gray-500'
-                    }`}
-                  >
-                    <div className="flex items-start space-x-2">
-                      <div className={`p-1.5 rounded-md bg-${mode.color}-100 dark:bg-${mode.color}-900/30 flex-shrink-0`}>
-                        <IconComponent className={`w-3.5 h-3.5 text-${mode.color}-600 dark:text-${mode.color}-400`} />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                          <h4 className="font-medium text-gray-900 dark:text-white text-xs">
-                            {mode.name}
-                          </h4>
-                          {isSelected && (
-                            <Check className={`w-3 h-3 text-${mode.color}-600 dark:text-${mode.color}-400`} />
-                          )}
+          )}
+          
+          {/* Service Mode Selector - Compact Sidebar Version - Hidden for Platform AI Agents */}
+          {serviceMode !== 'custom-agents' && (
+            <div className="bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-600 rounded-xl p-4">
+              <div className="flex items-center space-x-2 mb-3">
+                <div className={`p-1.5 rounded-lg ${
+                  serviceMode === 'models-only' ? 'bg-blue-100 dark:bg-blue-900/50' : 'bg-purple-100 dark:bg-purple-900/50'
+                }`}>
+                  {serviceMode === 'models-only' ? (
+                    <Database className={`w-4 h-4 ${serviceMode === 'models-only' ? 'text-blue-600 dark:text-blue-400' : 'text-purple-600 dark:text-purple-400'}`} />
+                  ) : (
+                    <Shield className={`w-4 h-4 ${serviceMode === 'custom-agents' ? 'text-purple-600 dark:text-purple-400' : 'text-blue-600 dark:text-blue-400'}`} />
+                  )}
+                </div>
+                <h3 className="text-sm font-semibold text-gray-900 dark:text-white">Service Mode</h3>
+              </div>
+              
+              <div className="space-y-2">
+                {Object.values(SERVICE_MODES).map((mode) => {
+                  const IconComponent = mode.icon;
+                  const isSelected = serviceMode === mode.id;
+                  
+                  return (
+                    <button
+                      key={mode.id}
+                      onClick={() => {
+                        setServiceMode(mode.id);
+                        toast.success(`Switched to ${mode.name}`);
+                      }}
+                      className={`w-full p-3 text-left border rounded-lg transition-all hover:shadow-sm ${
+                        isSelected
+                          ? `border-${mode.color}-500 bg-${mode.color}-50 dark:bg-${mode.color}-900/20`
+                          : 'border-gray-200 dark:border-gray-600 hover:border-gray-300 dark:hover:border-gray-500'
+                      }`}
+                    >
+                      <div className="flex items-start space-x-2">
+                        <div className={`p-1.5 rounded-md bg-${mode.color}-100 dark:bg-${mode.color}-900/30 flex-shrink-0`}>
+                          <IconComponent className={`w-3.5 h-3.5 text-${mode.color}-600 dark:text-${mode.color}-400`} />
                         </div>
-                        <p className="text-xs text-gray-600 dark:text-gray-400 mt-1 line-clamp-2">
-                          {mode.description}
-                        </p>
-                        <div className={`text-xs font-medium text-${mode.color}-600 dark:text-${mode.color}-400 mt-1`}>
-                          {mode.pricing}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between">
+                            <h4 className="font-medium text-gray-900 dark:text-white text-xs">
+                              {mode.name}
+                            </h4>
+                            {isSelected && (
+                              <Check className={`w-3 h-3 text-${mode.color}-600 dark:text-${mode.color}-400`} />
+                            )}
+                          </div>
+                          <p className="text-xs text-gray-600 dark:text-gray-400 mt-1 line-clamp-2">
+                            {mode.description}
+                          </p>
+                          <div className={`text-xs font-medium text-${mode.color}-600 dark:text-${mode.color}-400 mt-1`}>
+                            {mode.pricing}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-            
-
-            </div>
+          )}
             
           {/* Session Dashboard - Always Visible */}
           <SessionDashboard
