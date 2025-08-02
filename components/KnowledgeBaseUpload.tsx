@@ -138,52 +138,57 @@ export default function KnowledgeBaseUpload({
    */
   const uploadFile = async (file: File): Promise<DocumentUploadResponse> => {
     try {
-      // Import enhanced localStorage manager
-      const { enhancedLocalStorageManager } = await import('../utils/knowledgeBase/enhancedLocalStorageManager');
-      
-      // Validate file
-      const validation = enhancedLocalStorageManager.validateFile(file, 'demo-user');
-      if (!validation.isValid) {
-        return {
-          success: false,
-          status: 'error',
-          message: 'File validation failed',
-          error: validation.errors.join(', ')
-        };
-      }
-
-      // Extract content based on file type
-      let content = '';
-      
+      // Read file content
+      let fileContent = '';
       if (file.type === 'text/plain' || file.type === 'text/markdown') {
-        content = await file.text();
+        fileContent = await file.text();
       } else if (file.type === 'application/pdf') {
-        // For PDF, we'll need to process it
+        // For PDF, convert to base64
         const arrayBuffer = await file.arrayBuffer();
         const buffer = Buffer.from(arrayBuffer);
-        
-        // Import PDF processor
-        const { enhancedPDFProcessor } = await import('../utils/enhancedPDFProcessor');
-        const result = await enhancedPDFProcessor.processPDF(buffer);
-        content = result.text || '';
+        fileContent = buffer.toString('base64');
       } else {
         throw new Error(`Unsupported file type: ${file.type}`);
       }
 
-      // Create enhanced document in localStorage
-      const document = await enhancedLocalStorageManager.createEnhancedDocument(
-        'demo-user',
-        file.name,
-        file.type,
-        file.size,
-        content
-      );
+      // Prepare request body
+      const requestBody = {
+        file: {
+          name: file.name,
+          type: file.type,
+          size: file.size,
+          content: fileContent
+        },
+        metadata: JSON.stringify({
+          title: file.name,
+          description: `Uploaded ${file.name}`
+        })
+      };
 
+      // Make API call to upload endpoint
+      const response = await fetch('/api/knowledge-base/upload', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-service-mode': 'custom-agents', // Required for Platform AI Agents mode
+          'x-user-id': 'demo-user'
+        },
+        body: JSON.stringify(requestBody)
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || `Upload failed: ${response.status}`);
+      }
+
+      const result = await response.json();
+      
       return {
-        success: true,
-        documentId: document.id,
-        status: 'processing',
-        message: 'Document uploaded successfully and is being processed with advanced chunking'
+        success: result.success,
+        documentId: result.documentId,
+        status: result.status,
+        message: result.message,
+        error: result.error
       };
 
     } catch (error) {
