@@ -1,18 +1,19 @@
 // 📤 Knowledge Base Upload API
-// Platform AI Agents - Document Upload Endpoint
+// Platform AI Agents - Simple Document Upload for Testing & Production
 
 import { NextApiRequest, NextApiResponse } from 'next';
+
+// Simple in-memory storage for testing (can be replaced with Vercel storage)
+const documentStorage = new Map<string, any>();
 
 // Global error handler for unhandled promise rejections
 process.on('unhandledRejection', (reason, promise) => {
   console.error('❌ Unhandled Promise Rejection:', reason);
   console.error('🔍 Promise:', promise);
-  // Don't exit the process, just log the error
 });
 
 process.on('uncaughtException', (error) => {
   console.error('❌ Uncaught Exception:', error);
-  // Don't exit the process, just log the error
 });
 
 /**
@@ -25,26 +26,12 @@ export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
-  // Set timeout for the entire request
-  const timeout = setTimeout(() => {
-    console.error('❌ API timeout - request took too long');
-    if (!res.writableEnded) {
-      res.status(408).json({
-        success: false,
-        status: 'error',
-        message: 'Request timeout - upload took too long',
-        error: 'TIMEOUT'
-      });
-    }
-  }, 30000); // 30 second timeout
-
   try {
     console.log('📤 Knowledge Base Upload API called');
 
     // Only allow Platform AI Agents mode
     const serviceMode = req.headers['x-service-mode'] || req.query.serviceMode;
     if (serviceMode !== 'custom-agents') {
-      clearTimeout(timeout);
       return res.status(403).json({
         success: false,
         status: 'error',
@@ -55,7 +42,6 @@ export default async function handler(
 
     // Only allow POST method
     if (req.method !== 'POST') {
-      clearTimeout(timeout);
       return res.status(405).json({
         success: false,
         status: 'error',
@@ -64,11 +50,10 @@ export default async function handler(
       });
     }
 
-    // Get user ID from request (placeholder - will be implemented with auth)
+    // Get user ID from request
     const userId = req.headers['x-user-id'] as string || 'demo-user';
     
     if (!userId) {
-      clearTimeout(timeout);
       return res.status(401).json({
         success: false,
         status: 'error',
@@ -79,20 +64,13 @@ export default async function handler(
 
     console.log(`📤 Processing upload for user: ${userId}`);
 
-    // Handle file upload with timeout
-    const uploadResult = await Promise.race([
-      handleFileUpload(req, userId),
-      new Promise((_, reject) => 
-        setTimeout(() => reject(new Error('Upload timeout')), 25000)
-      )
-    ]);
+    // Handle file upload
+    const uploadResult = await handleFileUpload(req, userId);
     
-    clearTimeout(timeout);
     console.log('✅ Upload completed successfully');
     return res.status(200).json(uploadResult);
 
   } catch (error) {
-    clearTimeout(timeout);
     console.error('❌ Knowledge Base Upload API Error:', error);
     
     return res.status(500).json({
@@ -162,19 +140,29 @@ async function handleFileUpload(
     // Generate document ID
     const documentId = `doc_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
-    console.log('🔍 Processing document...');
+    console.log('🔍 Storing document...');
 
-    // Simple document processing (without complex dependencies)
-    const processingResult = await processDocumentSimple(
-      content,
-      userId,
-      documentId,
-      file.name
-    );
+    // Store document in memory (for testing)
+    const document = {
+      id: documentId,
+      userId: userId,
+      name: file.name,
+      type: file.type || 'text/plain',
+      size: file.size || content.length,
+      content: content,
+      chunks: createSimpleChunks(content),
+      uploadedAt: new Date().toISOString(),
+      metadata: metadata ? JSON.parse(metadata) : {}
+    };
+
+    // Store in memory (replace with Vercel storage for production)
+    const storageKey = `${userId}_${documentId}`;
+    documentStorage.set(storageKey, document);
 
     const processingTime = Date.now() - startTime;
 
     console.log(`✅ Document uploaded successfully: ${documentId} (${processingTime}ms)`);
+    console.log(`📊 Storage stats: ${documentStorage.size} documents total`);
 
     return {
       success: true,
@@ -182,8 +170,9 @@ async function handleFileUpload(
       status: 'completed',
       message: 'Document uploaded and processed successfully',
       processingTime,
-      chunks: processingResult.chunks,
-      system: 'simple-document-processor'
+      chunks: document.chunks.length,
+      system: 'simple-document-processor',
+      storage: 'memory' // Will be 'vercel' in production
     };
 
   } catch (error) {
@@ -202,7 +191,6 @@ async function handleFileUpload(
 
 /**
  * Extract content from uploaded file
- * Platform AI Agents - Content extraction
  */
 async function extractDocumentContent(file: any): Promise<string | null> {
   try {
@@ -246,7 +234,6 @@ async function extractDocumentContent(file: any): Promise<string | null> {
 
 /**
  * Process PDF content using existing PDF processor
- * Platform AI Agents - PDF processing integration
  */
 async function processPDFContent(file: any): Promise<string> {
   try {
@@ -277,7 +264,6 @@ async function processPDFContent(file: any): Promise<string> {
 
 /**
  * Process JSON vector embedding files
- * Platform AI Agents - Vector embedding support
  */
 async function processVectorJSONContent(file: any): Promise<string> {
   try {
@@ -304,7 +290,6 @@ async function processVectorJSONContent(file: any): Promise<string> {
 
 /**
  * Process CSV vector embedding files
- * Platform AI Agents - Vector embedding support
  */
 async function processVectorCSVContent(file: any): Promise<string> {
   try {
@@ -329,39 +314,48 @@ async function processVectorCSVContent(file: any): Promise<string> {
 }
 
 /**
- * Simple document processing without complex dependencies
- * Platform AI Agents - Simplified processing
+ * Create simple text chunks
  */
-async function processDocumentSimple(
-  content: string,
-  userId: string,
-  documentId: string,
-  filename: string
-): Promise<{ chunks: number; system: string }> {
-  try {
-    console.log(`📄 Processing document: ${filename} (${content.length} chars)`);
-
-    // Simple text chunking
-    const chunkSize = 1024;
-    const chunks: string[] = [];
-    
-    for (let i = 0; i < content.length; i += chunkSize) {
-      const chunk = content.substring(i, i + chunkSize);
-      chunks.push(chunk);
-    }
-
-    console.log(`🔧 Created ${chunks.length} chunks`);
-    console.log(`✅ Document processed successfully: ${documentId}`);
-
-    return {
-      chunks: chunks.length,
-      system: 'simple-document-processor'
-    };
-
-  } catch (error) {
-    console.error(`❌ Document processing failed:`, error);
-    throw new Error(`Document processing failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+function createSimpleChunks(content: string): string[] {
+  const chunkSize = 1024;
+  const chunks: string[] = [];
+  
+  for (let i = 0; i < content.length; i += chunkSize) {
+    const chunk = content.substring(i, i + chunkSize);
+    chunks.push(chunk);
   }
+  
+  return chunks;
+}
+
+/**
+ * Get documents for a user (for testing)
+ */
+export async function getUserDocuments(userId: string): Promise<any[]> {
+  const userDocuments: any[] = [];
+  
+  for (const [key, document] of documentStorage.entries()) {
+    if (key.startsWith(`${userId}_`)) {
+      userDocuments.push({
+        id: document.id,
+        name: document.name,
+        type: document.type,
+        size: document.size,
+        chunks: document.chunks.length,
+        uploadedAt: document.uploadedAt
+      });
+    }
+  }
+  
+  return userDocuments;
+}
+
+/**
+ * Get document content (for testing)
+ */
+export async function getDocumentContent(userId: string, documentId: string): Promise<any | null> {
+  const storageKey = `${userId}_${documentId}`;
+  return documentStorage.get(storageKey) || null;
 }
 
 /**
