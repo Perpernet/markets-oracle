@@ -231,6 +231,15 @@ async function extractDocumentContent(file: any): Promise<string | null> {
         // Use existing PDF processor
         return await processPDFContent(file);
         
+      case 'application/json':
+      case 'text/json':
+        // Handle JSON vector embedding files
+        return await processVectorJSONContent(file);
+        
+      case 'text/csv':
+        // Handle CSV vector embedding files
+        return await processVectorCSVContent(file);
+        
       default:
         throw new Error(`Unsupported file type: ${fileType}`);
     }
@@ -259,6 +268,60 @@ async function processPDFContent(file: any): Promise<string> {
   } catch (error) {
     console.error('❌ PDF processing error:', error);
     throw new Error(`PDF processing failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+  }
+}
+
+/**
+ * Process JSON vector embedding files
+ * Platform AI Agents - Vector embedding import
+ */
+async function processVectorJSONContent(file: any): Promise<string> {
+  try {
+    console.log('📥 Processing JSON vector embedding file');
+    
+    // Import vector database
+    const { vectorDatabase } = await import('../../../utils/vectorDatabase');
+    
+    // Parse JSON content
+    const jsonContent = file.content;
+    const result = await vectorDatabase.importVectorFile(jsonContent, file.name);
+    
+    if (result.success) {
+      console.log(`✅ Successfully imported ${result.importedCount} vector embeddings`);
+      return `Imported ${result.importedCount} vector embeddings successfully. ${result.warnings.length > 0 ? `Warnings: ${result.warnings.join(', ')}` : ''}`;
+    } else {
+      throw new Error(`Vector import failed: ${result.errors.join(', ')}`);
+    }
+  } catch (error) {
+    console.error('❌ Vector JSON processing error:', error);
+    throw new Error(`Vector JSON processing failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+  }
+}
+
+/**
+ * Process CSV vector embedding files
+ * Platform AI Agents - Vector embedding import
+ */
+async function processVectorCSVContent(file: any): Promise<string> {
+  try {
+    console.log('📥 Processing CSV vector embedding file');
+    
+    // Import vector database
+    const { vectorDatabase } = await import('../../../utils/vectorDatabase');
+    
+    // Parse CSV content
+    const csvContent = file.content;
+    const result = await vectorDatabase.importVectorCSV(csvContent, file.name);
+    
+    if (result.success) {
+      console.log(`✅ Successfully imported ${result.importedCount} vector embeddings from CSV`);
+      return `Imported ${result.importedCount} vector embeddings from CSV successfully. ${result.warnings.length > 0 ? `Warnings: ${result.warnings.join(', ')}` : ''}`;
+    } else {
+      throw new Error(`Vector CSV import failed: ${result.errors.join(', ')}`);
+    }
+  } catch (error) {
+    console.error('❌ Vector CSV processing error:', error);
+    throw new Error(`Vector CSV processing failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
   }
 }
 

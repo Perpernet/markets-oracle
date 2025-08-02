@@ -147,6 +147,12 @@ export default function KnowledgeBaseUpload({
         const arrayBuffer = await file.arrayBuffer();
         const buffer = Buffer.from(arrayBuffer);
         fileContent = buffer.toString('base64');
+      } else if (file.type === 'application/json' || file.name.endsWith('.json')) {
+        // For JSON vector embedding files
+        fileContent = await file.text();
+      } else if (file.type === 'text/csv' || file.name.endsWith('.csv')) {
+        // For CSV vector embedding files
+        fileContent = await file.text();
       } else {
         throw new Error(`Unsupported file type: ${file.type}`);
       }
@@ -285,13 +291,13 @@ export default function KnowledgeBaseUpload({
           Drop files here or click to upload
         </p>
         <p className="text-xs text-gray-500 dark:text-gray-500 mb-4">
-          PDF, TXT, DOCX files supported (max 50MB)
+          PDF, TXT, DOCX, JSON (vector embeddings), CSV files supported (max 50MB)
         </p>
         
         <input
           type="file"
           multiple
-          accept=".pdf,.txt,.md,.docx"
+          accept=".pdf,.txt,.md,.docx,.json,.csv"
           onChange={(e) => handleFileSelect(e.target.files)}
           className="hidden"
           id="knowledge-base-upload"

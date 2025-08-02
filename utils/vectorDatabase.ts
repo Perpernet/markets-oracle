@@ -35,6 +35,39 @@ export interface VectorDatabaseConfig {
   maxResults: number;
 }
 
+// New interfaces for vector embedding file import
+export interface VectorEmbeddingFile {
+  embeddings: VectorEmbeddingImport[];
+  metadata: {
+    model: string;
+    dimensions: number;
+    createdAt: string;
+    source: string;
+    version: string;
+  };
+}
+
+export interface VectorEmbeddingImport {
+  id: string;
+  content: string;
+  embedding: number[];
+  metadata?: {
+    type?: 'document' | 'page' | 'section';
+    documentId?: string;
+    pageId?: string;
+    sectionId?: string;
+    semanticTags?: string[];
+    confidence?: number;
+  };
+}
+
+export interface VectorImportResult {
+  success: boolean;
+  importedCount: number;
+  errors: string[];
+  warnings: string[];
+}
+
 export class VectorDatabase {
   private static instance: VectorDatabase;
   private embeddings: Map<string, VectorEmbedding> = new Map();
@@ -354,6 +387,235 @@ export class VectorDatabase {
     
     embeddingsToRemove.forEach(id => this.embeddings.delete(id));
     console.log(`🗑️ Removed ${embeddingsToRemove.length} embeddings for document: ${documentId}`);
+  }
+
+  /**
+   * Import vector embedding file (JSON format)
+   * Platform AI Agents - Vector embedding import support
+   */
+  async importVectorFile(fileContent: string, filename: string): Promise<VectorImportResult> {
+    const result: VectorImportResult = {
+      success: false,
+      importedCount: 0,
+      errors: [],
+      warnings: []
+    };
+
+    try {
+      console.log(`📥 Importing vector embeddings from: ${filename}`);
+
+      // Parse JSON content
+      let vectorFile: VectorEmbeddingFile;
+      try {
+        vectorFile = JSON.parse(fileContent);
+      } catch (parseError) {
+        result.errors.push(`Invalid JSON format: ${parseError instanceof Error ? parseError.message : 'Unknown error'}`);
+        return result;
+      }
+
+      // Validate file structure
+      if (!vectorFile.embeddings || !Array.isArray(vectorFile.embeddings)) {
+        result.errors.push('Invalid file format: missing or invalid embeddings array');
+        return result;
+      }
+
+      if (!vectorFile.metadata) {
+        result.warnings.push('Missing metadata, using default values');
+        vectorFile.metadata = {
+          model: 'unknown',
+          dimensions: 1536,
+          createdAt: new Date().toISOString(),
+          source: filename,
+          version: '1.0'
+        };
+      }
+
+      // Validate embedding dimensions
+      if (vectorFile.metadata.dimensions !== this.config.dimensions) {
+        result.warnings.push(`Dimension mismatch: file has ${vectorFile.metadata.dimensions}, expected ${this.config.dimensions}`);
+      }
+
+      // Import embeddings
+      let importedCount = 0;
+      for (const embeddingImport of vectorFile.embeddings) {
+        try {
+          // Validate embedding data
+          if (!embeddingImport.id || !embeddingImport.content || !embeddingImport.embedding) {
+            result.errors.push(`Invalid embedding data for ID: ${embeddingImport.id || 'unknown'}`);
+            continue;
+          }
+
+          if (!Array.isArray(embeddingImport.embedding)) {
+            result.errors.push(`Invalid embedding format for ID: ${embeddingImport.id}`);
+            continue;
+          }
+
+          if (embeddingImport.embedding.length !== this.config.dimensions) {
+            result.warnings.push(`Dimension mismatch for ID ${embeddingImport.id}: ${embeddingImport.embedding.length} vs ${this.config.dimensions}`);
+          }
+
+          // Convert to VectorEmbedding format
+          const vectorEmbedding: VectorEmbedding = {
+            id: embeddingImport.id,
+            content: embeddingImport.content,
+            embedding: embeddingImport.embedding,
+            metadata: {
+              type: embeddingImport.metadata?.type || 'document',
+              documentId: embeddingImport.metadata?.documentId || `imported_${filename}`,
+              pageId: embeddingImport.metadata?.pageId,
+              sectionId: embeddingImport.metadata?.sectionId,
+              semanticTags: embeddingImport.metadata?.semanticTags || [],
+              confidence: embeddingImport.metadata?.confidence || 1.0
+            }
+          };
+
+          // Store embedding
+          this.embeddings.set(vectorEmbedding.id, vectorEmbedding);
+          importedCount++;
+
+        } catch (embeddingError) {
+          result.errors.push(`Failed to import embedding ${embeddingImport.id}: ${embeddingError instanceof Error ? embeddingError.message : 'Unknown error'}`);
+        }
+      }
+
+      result.importedCount = importedCount;
+      result.success = importedCount > 0;
+
+      console.log(`✅ Imported ${importedCount} vector embeddings from ${filename}`);
+      console.log(`📊 Total embeddings in database: ${this.embeddings.size}`);
+
+      if (result.errors.length > 0) {
+        console.warn(`⚠️ Import completed with ${result.errors.length} errors`);
+      }
+
+      if (result.warnings.length > 0) {
+        console.warn(`⚠️ Import completed with ${result.warnings.length} warnings`);
+      }
+
+    } catch (error) {
+      console.error(`❌ Vector file import failed:`, error);
+      result.errors.push(`Import failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+
+    return result;
+  }
+
+  /**
+   * Import vector embeddings from CSV format
+   * Platform AI Agents - CSV vector import support
+   */
+  async importVectorCSV(csvContent: string, filename: string): Promise<VectorImportResult> {
+    const result: VectorImportResult = {
+      success: false,
+      importedCount: 0,
+      errors: [],
+      warnings: []
+    };
+
+    try {
+      console.log(`📥 Importing vector embeddings from CSV: ${filename}`);
+
+      const lines = csvContent.split('\n').filter(line => line.trim());
+      if (lines.length < 2) {
+        result.errors.push('Invalid CSV format: missing header or data');
+        return result;
+      }
+
+      // Parse header
+      const header = lines[0].split(',').map(h => h.trim());
+      const idIndex = header.findIndex(h => h.toLowerCase().includes('id'));
+      const contentIndex = header.findIndex(h => h.toLowerCase().includes('content') || h.toLowerCase().includes('text'));
+      const embeddingStartIndex = header.findIndex(h => h.toLowerCase().includes('embedding') || h.toLowerCase().includes('vector'));
+
+      if (idIndex === -1 || contentIndex === -1 || embeddingStartIndex === -1) {
+        result.errors.push('Invalid CSV format: missing required columns (id, content, embedding)');
+        return result;
+      }
+
+      // Import data rows
+      let importedCount = 0;
+      for (let i = 1; i < lines.length; i++) {
+        try {
+          const values = lines[i].split(',').map(v => v.trim());
+          if (values.length < embeddingStartIndex + this.config.dimensions) {
+            result.errors.push(`Row ${i + 1}: insufficient data for embedding dimensions`);
+            continue;
+          }
+
+          const id = values[idIndex];
+          const content = values[contentIndex];
+          const embeddingValues = values.slice(embeddingStartIndex, embeddingStartIndex + this.config.dimensions);
+          const embedding = embeddingValues.map(v => parseFloat(v));
+
+          if (embedding.some(isNaN)) {
+            result.errors.push(`Row ${i + 1}: invalid embedding values`);
+            continue;
+          }
+
+          const vectorEmbedding: VectorEmbedding = {
+            id,
+            content,
+            embedding,
+            metadata: {
+              type: 'document',
+              documentId: `imported_csv_${filename}`,
+              semanticTags: [],
+              confidence: 1.0
+            }
+          };
+
+          this.embeddings.set(vectorEmbedding.id, vectorEmbedding);
+          importedCount++;
+
+        } catch (rowError) {
+          result.errors.push(`Row ${i + 1}: ${rowError instanceof Error ? rowError.message : 'Unknown error'}`);
+        }
+      }
+
+      result.importedCount = importedCount;
+      result.success = importedCount > 0;
+
+      console.log(`✅ Imported ${importedCount} vector embeddings from CSV ${filename}`);
+
+    } catch (error) {
+      console.error(`❌ CSV import failed:`, error);
+      result.errors.push(`CSV import failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+
+    return result;
+  }
+
+  /**
+   * Export vector embeddings to JSON file
+   * Platform AI Agents - Vector embedding export support
+   */
+  exportVectorFile(): VectorEmbeddingFile {
+    const embeddings: VectorEmbeddingImport[] = Array.from(this.embeddings.values()).map(embedding => ({
+      id: embedding.id,
+      content: embedding.content,
+      embedding: embedding.embedding,
+      metadata: {
+        type: embedding.metadata.type,
+        documentId: embedding.metadata.documentId,
+        pageId: embedding.metadata.pageId,
+        sectionId: embedding.metadata.sectionId,
+        semanticTags: embedding.metadata.semanticTags,
+        confidence: embedding.metadata.confidence
+      }
+    }));
+
+    const vectorFile: VectorEmbeddingFile = {
+      embeddings,
+      metadata: {
+        model: this.config.model,
+        dimensions: this.config.dimensions,
+        createdAt: new Date().toISOString(),
+        source: 'oraicle-platform-ai-agents',
+        version: '1.0'
+      }
+    };
+
+    return vectorFile;
   }
 }
 
