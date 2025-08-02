@@ -25,10 +25,26 @@ export default async function handler(
   req: NextApiRequest,
   res: NextApiResponse
 ) {
+  // Set timeout for the entire request
+  const timeout = setTimeout(() => {
+    console.error('❌ API timeout - request took too long');
+    if (!res.writableEnded) {
+      res.status(408).json({
+        success: false,
+        status: 'error',
+        message: 'Request timeout - upload took too long',
+        error: 'TIMEOUT'
+      });
+    }
+  }, 30000); // 30 second timeout
+
   try {
+    console.log('📤 Knowledge Base Upload API called');
+
     // Only allow Platform AI Agents mode
     const serviceMode = req.headers['x-service-mode'] || req.query.serviceMode;
     if (serviceMode !== 'custom-agents') {
+      clearTimeout(timeout);
       return res.status(403).json({
         success: false,
         status: 'error',
@@ -39,6 +55,7 @@ export default async function handler(
 
     // Only allow POST method
     if (req.method !== 'POST') {
+      clearTimeout(timeout);
       return res.status(405).json({
         success: false,
         status: 'error',
@@ -51,6 +68,7 @@ export default async function handler(
     const userId = req.headers['x-user-id'] as string || 'demo-user';
     
     if (!userId) {
+      clearTimeout(timeout);
       return res.status(401).json({
         success: false,
         status: 'error',
@@ -59,12 +77,22 @@ export default async function handler(
       });
     }
 
-    // Handle file upload
-    const uploadResult = await handleFileUpload(req, userId);
+    console.log(`📤 Processing upload for user: ${userId}`);
+
+    // Handle file upload with timeout
+    const uploadResult = await Promise.race([
+      handleFileUpload(req, userId),
+      new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Upload timeout')), 25000)
+      )
+    ]);
     
+    clearTimeout(timeout);
+    console.log('✅ Upload completed successfully');
     return res.status(200).json(uploadResult);
 
   } catch (error) {
+    clearTimeout(timeout);
     console.error('❌ Knowledge Base Upload API Error:', error);
     
     return res.status(500).json({
@@ -86,10 +114,13 @@ async function handleFileUpload(
   const startTime = Date.now();
   
   try {
+    console.log('🔍 Parsing request body...');
+    
     // Parse request body
     const { file, metadata } = req.body || {};
     
     if (!file) {
+      console.log('❌ No file in request body');
       return {
         success: false,
         status: 'error',
@@ -102,6 +133,7 @@ async function handleFileUpload(
 
     // Validate file
     if (!file.name || !file.content) {
+      console.log('❌ Invalid file data');
       return {
         success: false,
         status: 'error',
@@ -110,10 +142,13 @@ async function handleFileUpload(
       };
     }
 
+    console.log('🔍 Extracting document content...');
+
     // Process document content
     const content = await extractDocumentContent(file);
     
     if (!content) {
+      console.log('❌ Failed to extract content');
       return {
         success: false,
         status: 'error',
@@ -122,8 +157,12 @@ async function handleFileUpload(
       };
     }
 
+    console.log(`✅ Content extracted: ${content.length} characters`);
+
     // Generate document ID
     const documentId = `doc_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
+    console.log('🔍 Processing document...');
 
     // Simple document processing (without complex dependencies)
     const processingResult = await processDocumentSimple(
@@ -167,25 +206,31 @@ async function handleFileUpload(
  */
 async function extractDocumentContent(file: any): Promise<string | null> {
   try {
+    console.log(`🔍 Extracting content from file: ${file.name}, type: ${file.type}`);
+    
     const fileType = file.type || 'text/plain';
     
     switch (fileType) {
       case 'text/plain':
       case 'text/markdown':
         // Direct text content
+        console.log('📝 Processing as text file');
         return file.content || '';
         
       case 'application/pdf':
         // Use existing PDF processor
+        console.log('📄 Processing as PDF file');
         return await processPDFContent(file);
         
       case 'application/json':
       case 'text/json':
         // Handle JSON vector embedding files
+        console.log('📊 Processing as JSON vector file');
         return await processVectorJSONContent(file);
         
       case 'text/csv':
         // Handle CSV vector embedding files
+        console.log('📊 Processing as CSV vector file');
         return await processVectorCSVContent(file);
         
       default:
