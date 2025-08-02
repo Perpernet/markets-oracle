@@ -1,0 +1,102 @@
+{
+  "timestamp": "2025-08-02T19:09:00.058Z",
+  "passRate": 100,
+  "quality": "EXCELLENT",
+  "results": [
+    {
+      "test": "File: utils/llamaindex/EnhancedLlamaIndexManager.ts",
+      "passed": true,
+      "details": "Found",
+      "timestamp": "2025-08-02T19:09:00.042Z"
+    },
+    {
+      "test": "File: utils/oraicleEmbeddingService.ts",
+      "passed": true,
+      "details": "Found",
+      "timestamp": "2025-08-02T19:09:00.044Z"
+    },
+    {
+      "test": "File: pages/api/knowledge-base/upload.ts",
+      "passed": true,
+      "details": "Found",
+      "timestamp": "2025-08-02T19:09:00.044Z"
+    },
+    {
+      "test": "File: pages/api/chat/completion.ts",
+      "passed": true,
+      "details": "Found",
+      "timestamp": "2025-08-02T19:09:00.044Z"
+    },
+    {
+      "test": "LlamaIndex Imports",
+      "passed": true,
+      "details": "Proper imports found",
+      "timestamp": "2025-08-02T19:09:00.045Z"
+    },
+    {
+      "test": "Oraicle Embedding Integration",
+      "passed": true,
+      "details": "Oraicle service integrated",
+      "timestamp": "2025-08-02T19:09:00.046Z"
+    },
+    {
+      "test": "Error Handling",
+      "passed": true,
+      "details": "Error handling implemented",
+      "timestamp": "2025-08-02T19:09:00.046Z"
+    },
+    {
+      "test": "Text Splitting Fallback",
+      "passed": true,
+      "details": "Text splitting fallback implemented",
+      "timestamp": "2025-08-02T19:09:00.046Z"
+    },
+    {
+      "test": "Global Error Handlers",
+      "passed": true,
+      "details": "Global error handlers found",
+      "timestamp": "2025-08-02T19:09:00.048Z"
+    },
+    {
+      "test": "Upload Error Handling",
+      "passed": true,
+      "details": "Upload error handling found",
+      "timestamp": "2025-08-02T19:09:00.048Z"
+    },
+    {
+      "test": "Graceful Degradation",
+      "passed": true,
+      "details": "Graceful degradation implemented",
+      "timestamp": "2025-08-02T19:09:00.048Z"
+    },
+    {
+      "test": "Oraicle API Integration",
+      "passed": true,
+      "details": "Oraicle API integrated",
+      "timestamp": "2025-08-02T19:09:00.049Z"
+    },
+    {
+      "test": "Chat Completion Usage",
+      "passed": true,
+      "details": "Chat completion used for embeddings",
+      "timestamp": "2025-08-02T19:09:00.049Z"
+    },
+    {
+      "test": "Embedding Fallback",
+      "passed": true,
+      "details": "Embedding fallback implemented",
+      "timestamp": "2025-08-02T19:09:00.050Z"
+    },
+    {
+      "test": "Embedding Caching",
+      "passed": true,
+      "details": "Embedding caching implemented",
+      "timestamp": "2025-08-02T19:09:00.050Z"
+    }
+  ],
+  "summary": {
+    "total": 15,
+    "passed": 15,
+    "failed": 0
+  }
+}

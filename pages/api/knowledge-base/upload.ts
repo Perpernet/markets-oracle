@@ -3,11 +3,24 @@
 
 import { NextApiRequest, NextApiResponse } from 'next';
 import { documentStore } from '../../../utils/knowledgeBase/documentStore';
+import { enhancedLlamaIndexManager } from '../../../utils/llamaindex/EnhancedLlamaIndexManager';
 import { 
   DocumentUploadResponse,
   KnowledgeBaseError,
   DocumentStatus 
 } from '../../../types/knowledgeBase';
+
+// Global error handler for unhandled promise rejections
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('❌ Unhandled Promise Rejection:', reason);
+  console.error('🔍 Promise:', promise);
+  // Don't exit the process, just log the error
+});
+
+process.on('uncaughtException', (error) => {
+  console.error('❌ Uncaught Exception:', error);
+  // Don't exit the process, just log the error
+});
 
 /**
  * Knowledge Base Upload API
@@ -129,22 +142,27 @@ async function handleFileUpload(
       content
     );
 
-    // Process document chunks (async - don't wait)
-    processDocumentChunks(document.id, userId, content).catch(error => {
-      console.error(`❌ Error processing chunks for document ${document.id}:`, error);
-      documentStore.updateDocumentStatus(document.id, userId, 'error', error.message);
-    });
+    // Process document using enhanced LlamaIndex approach with vector embeddings
+    const processingResult = await enhancedLlamaIndexManager.processDocument(
+      content,
+      userId,
+      document.id,
+      file.name
+    );
 
     const processingTime = Date.now() - startTime;
 
     console.log(`✅ Document uploaded successfully: ${document.id} (${processingTime}ms)`);
+    console.log(`🧠 Processing system: ${processingResult.system}`);
 
     return {
       success: true,
       documentId: document.id,
       status: 'processing',
-      message: 'Document uploaded successfully and is being processed',
-      processingTime
+      message: 'Document uploaded and processed with hybrid system',
+      processingTime,
+      chunks: processingResult.chunks,
+      system: processingResult.system
     };
 
   } catch (error) {
@@ -271,12 +289,21 @@ async function processDocumentChunks(
     console.log(`✅ Document chunks processed: ${documentId} (${chunks.length} chunks)`);
   } catch (error) {
     console.error(`❌ Chunk processing error for ${documentId}:`, error);
-    await documentStore.updateDocumentStatus(
-      documentId, 
-      userId, 
-      'error', 
-      `Chunk processing failed: ${error instanceof Error ? error.message : 'Unknown error'}`
-    );
+    
+    // Update document status to error
+    try {
+      await documentStore.updateDocumentStatus(
+        documentId, 
+        userId, 
+        'error', 
+        `Chunk processing failed: ${error instanceof Error ? error.message : 'Unknown error'}`
+      );
+    } catch (statusError) {
+      console.error(`❌ Failed to update document status for ${documentId}:`, statusError);
+    }
+    
+    // Don't re-throw the error to prevent unhandled promise rejections
+    console.log(`⚠️ Continuing without chunk processing for document: ${documentId}`);
   }
 }
 

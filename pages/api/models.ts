@@ -59,42 +59,36 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
 
   try {
-    console.log('🔍 Models API: Fetching ALL available models from IO.NET...');
+    console.log('🔍 Models API: Fetching ALL available models from Oraicle.me...');
     
-    // Fetch ALL models from IO.NET API
-    let ioNetModels: any[] = [];
+    // Fetch ALL models from Oraicle.me API
+    let oraicleModels: any[] = [];
     try {
-      // Check for API token before making the request
-      if (!process.env.IO_NET_API_TOKEN) {
-        throw new Error('IO_NET_API_TOKEN is not set');
-      }
-
-      const response = await fetch('https://api.intelligence.io.solutions/api/v1/models', {
+      const response = await fetch('https://api.oraicle.me/v1/models', {
         headers: {
-          'Authorization': `Bearer ${process.env.IO_NET_API_TOKEN}`
+          'Authorization': 'Bearer oai-live-764856fe74a2f7d27500886e37d59c5dfe173afc1621ff8df605404a80b5935c3bbc5e1a8a1728af3b0e6bea2297b3319cb2df6bd838f16c37792c0714e423ef'
         }
       });
 
       if (response.ok) {
         const data = await response.json();
-        ioNetModels = data.data || [];
-        console.log(`✅ IO.NET API: Found ${ioNetModels.length} models`);
+        oraicleModels = data.data || [];
+        console.log(`✅ Oraicle.me API: Found ${oraicleModels.length} models`);
       } else {
-        console.warn('⚠️ IO.NET API unavailable, using fallback models');
+        console.warn('⚠️ Oraicle.me API unavailable, using fallback models');
       }
     } catch (error) {
-      console.warn('⚠️ IO.NET API error, using fallback models:', error);
+      console.warn('⚠️ Oraicle.me API error, using fallback models:', error);
     }
 
-    // Process ALL models from IO.NET
-    const models = ioNetModels
+    // Process ALL models from Oraicle.me
+    const models = oraicleModels
       .filter((model: any) => {
-        // Filter out non-chat models
+        // Filter out non-chat models (but keep vision models)
         const lowerId = model.id.toLowerCase();
         return !lowerId.includes('embedding') && 
                !lowerId.includes('whisper') && 
                !lowerId.includes('tts') &&
-               !lowerId.includes('vision') &&
                !lowerId.includes('text-to-speech');
       })
       .map((model: any) => {
@@ -136,7 +130,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(200).json({
       success: true,
       models: models,
-      source: ioNetModels.length > 0 ? 'io-net-api' : 'fallback',
+      source: oraicleModels.length > 0 ? 'oraicle-api' : 'fallback',
       totalModels: models.length,
       availableModels: models.length
     });

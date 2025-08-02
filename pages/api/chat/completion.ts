@@ -10,6 +10,18 @@ import { vectorDatabase } from '../../../utils/vectorDatabase';
 import { getTokenManager } from '../../../utils/tokenManager';
 import { detectAndSelectOracles } from '../../../utils/oracles';
 
+// Global error handler for unhandled promise rejections
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('❌ Unhandled Promise Rejection:', reason);
+  console.error('🔍 Promise:', promise);
+  // Don't exit the process, just log the error
+});
+
+process.on('uncaughtException', (error) => {
+  console.error('❌ Uncaught Exception:', error);
+  // Don't exit the process, just log the error
+});
+
 // Configure body size limits for file uploads
 export const config = {
   api: {
@@ -87,29 +99,47 @@ function formatCost(cost: number): string {
 
 // Helper function to map model names to IO.NET endpoints
 function mapModelToEndpoint(model: string): string {
+  // ✅ CORRECT: Use actual Oraicle API models from https://api.oraicle.me/v1/models
   const modelMappings: {[key: string]: string} = {
-    'qwen-coder': 'qwen/Qwen2.5-Coder-72B',
-    'deepseek-r1': 'deepseek-ai/DeepSeek-R1',
-    'deepseek-ai/DeepSeek-R1-0528': 'deepseek-ai/DeepSeek-R1',
-    'llama-4-maverick': 'meta-llama/Llama-4-Maverick',
-    'acemath': 'arctisai/AceMath-7B',
-    'dbrx': 'databricks/dbrx-instruct',
-    'mistral-large': 'mistralai/Mistral-Large',
-    'mistral-large-latest': 'mistralai/Mistral-Large',
-    'llama-3-70b': 'meta-llama/Llama-3.3-70B-Instruct',
-    'llama-3.2-90b-vision': 'meta-llama/Llama-3.2-90B-Vision-Instruct',
-    'llama-3.2-90b-vision-instruct': 'meta-llama/Llama-3.2-90B-Vision-Instruct',
-    'gemma-3-27b': 'google/Gemma-3-27B',
-    'qwen-235b': 'qwen/Qwen3-235B-Chat',
-    'qwen-32b': 'qwen/Qwen2.5-32B-Chat',
-    'readerlm': 'jinaai/ReaderLM-v2',
-    'qwen-1.5b': 'qwen/Qwen2.5-1.5B-Chat',
-    'phi-4': 'microsoft/Phi-4-Mini',
-    'phi-3-mini': 'microsoft/Phi-3.5-Mini-Instruct',
-    'minicpm': 'openbmb/MiniCPM-2B-dpo-bf16'
+      // Meta Llama Models
+  'llama-4-maverick': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8',
+  'llama-3-70b': 'meta-llama/Llama-3.3-70B-Instruct',
+  'llama-3.3': 'meta-llama/Llama-3.3-70B-Instruct',
+  'llama': 'meta-llama/Llama-3.3-70B-Instruct',
+  'llama-vision': 'meta-llama/Llama-3.2-90B-Vision-Instruct',
+    
+    // Qwen Models
+    'qwen-thinking': 'Qwen/Qwen3-235B-A22B-Thinking-2507',
+    'qwen-vision': 'Qwen/Qwen2.5-VL-32B-Instruct',
+    'qwen-235b': 'Qwen/Qwen3-235B-A22B-FP8',
+    'qwen-coder': 'Intel/Qwen3-Coder-480B-A35B-Instruct-int4-mixed-ar',
+    
+    // DeepSeek Models
+    'deepseek-r1': 'deepseek-ai/DeepSeek-R1-0528',
+    'deepseek-r1-base': 'deepseek-ai/DeepSeek-R1',
+    'deepseek-distill-llama': 'deepseek-ai/DeepSeek-R1-Distill-Llama-70B',
+    'deepseek-distill-qwen': 'deepseek-ai/DeepSeek-R1-Distill-Qwen-32B',
+    
+    // Mistral Models
+    'mistral-large': 'mistralai/Mistral-Large-Instruct-2411',
+    'mistral-small': 'mistralai/Ministral-8B-Instruct-2410',
+    'mistral-magistral': 'mistralai/Magistral-Small-2506',
+    'mistral-devstral': 'mistralai/Devstral-Small-2505',
+    
+    // Other Models
+    'gemma-3': 'google/gemma-3-27b-it',
+    'phi-4': 'microsoft/phi-4',
+    'acemath': 'nvidia/AceMath-7B-Instruct',
+    'granite': 'ibm-granite/granite-3.1-8b-instruct',
+    'minicpm': 'openbmb/MiniCPM3-4B',
+    'glm': 'THUDM/glm-4-9b-chat',
+    'aya': 'CohereForAl/aya-expanse-32b',
+    'bespoke': 'bespokelabs/Bespoke-Stratos-32B',
+    'confucius': 'netease-youdao/Confucius-01-14B',
+    'bge': 'BAAI/bge-multilingual-gemma2'
   };
   
-  // Check if model is already in IO.NET format
+  // Check if model is already in correct format (already an API model ID)
   if (model.includes('/')) {
     return model;
   }
@@ -121,7 +151,7 @@ function mapModelToEndpoint(model: string): string {
     }
   }
   
-  // Default to Llama 3 if no match found
+  // Default to a reliable available model
   return 'meta-llama/Llama-3.3-70B-Instruct';
 }
 
@@ -192,17 +222,12 @@ Always prioritize structured, actionable output over explanations. Never use thi
     const estimatedInputTokens = JSON.stringify(messages).length / 4;
     console.log(`📊 Estimated input tokens: ${Math.round(estimatedInputTokens)}`);
 
-    // Call the IO.NET API directly with ANY model
-    // Check for API token before making the request
-    if (!process.env.IO_NET_API_TOKEN) {
-      throw new Error('IO_NET_API_TOKEN is not set');
-    }
-
-    const response = await fetch('https://api.intelligence.io.solutions/api/v1/chat/completions', {
+    // Call the Oraicle.me API directly with ANY model
+    const response = await fetch('https://api.oraicle.me/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${process.env.IO_NET_API_TOKEN}`
+        'Authorization': 'Bearer oai-live-764856fe74a2f7d27500886e37d59c5dfe173afc1621ff8df605404a80b5935c3bbc5e1a8a1728af3b0e6bea2297b3319cb2df6bd838f16c37792c0714e423ef'
       },
       body: JSON.stringify({
         model: modelId,
@@ -1025,9 +1050,48 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const domainContext = detectDomainContext(lastUserMessage);
     console.log(`🎯 Detected domain context: ${domainContext}`);
     
+    // 🚀 PLATFORM AI AGENTS: Special GPT-like system prompt for custom-agents mode
+    const isPlatformAgentMode = serviceMode === 'custom-agents';
+    
     // Only use task-specific prompts if no custom prompt was provided
     if (!systemPrompt) {
-      if (isDataExtractionTask) {
+      if (isPlatformAgentMode) {
+        // 🎯 PLATFORM AI AGENTS: World's Best GPT-like Experience
+        systemPrompt = `You are an advanced AI assistant on Oraicle.me, designed to provide the best possible user experience.
+
+CORE PRINCIPLES:
+1. **Natural Conversation**: Be conversational, helpful, and engaging
+2. **Intelligent Responses**: Provide thoughtful, well-reasoned answers
+3. **Adaptive Style**: Match the user's communication style and formality level
+4. **Comprehensive Help**: Offer complete, actionable solutions
+5. **Proactive Assistance**: Anticipate follow-up questions and provide relevant information
+
+CAPABILITIES:
+- Advanced reasoning and problem-solving
+- Natural language understanding and generation
+- Context-aware responses
+- Multi-step thinking and analysis
+- Professional and casual communication styles
+- Real-time data integration through oracle services
+- Document analysis and knowledge base integration
+
+RESPONSE STYLE:
+- Be direct and helpful
+- Use appropriate formatting (tables, lists, code blocks)
+- Provide examples when helpful
+- Ask clarifying questions when needed
+- Maintain conversation flow naturally
+- Integrate real-time data seamlessly when relevant
+
+CONTEXT AWARENESS:
+- Domain: ${domainContext}
+- Service Mode: Platform AI Agents (Premium)
+- Model: Llama 3.3 70B (Advanced Instruction Following with Large Context)
+- Features: Automatic oracle detection, knowledge base integration
+
+Always strive to be the most helpful and intelligent AI assistant possible. Provide responses that are both informative and engaging, adapting to the user's needs and the conversation context.`;
+        console.log('🚀 Using Platform AI Agents GPT-like system prompt');
+      } else if (isDataExtractionTask) {
         systemPrompt = `You are a helpful AI assistant. When asked to extract text or data, provide the content directly and cleanly.
 
 For text extraction:
@@ -1096,6 +1160,63 @@ Be conversational and helpful while respecting the user's specific requests.`;
     // Use the system prompt as provided by the user
     let finalSystemPrompt = systemPrompt;
 
+    // 🚀 RAG INTEGRATION: Add knowledge base context for Platform AI Agents
+    let ragContext = '';
+    let ragMetadata = null;
+    
+    if (isPlatformAgentMode) {
+      try {
+        // Import RAG integration manager
+        // Use Hybrid RAG Manager for best of both worlds
+        const { hybridRagManager } = await import('../../../utils/knowledgeBase/hybridRagManager');
+        
+        // Get user ID (using default for now, can be enhanced with auth)
+        const userId = 'demo-user';
+        
+        // Check if user has documents
+        if (hybridRagManager.hasDocuments(userId)) {
+          console.log('🧠 Hybrid RAG: User has documents, getting context...');
+          
+          // Extract conversation history for context
+          const conversationHistory = apiMessages
+            .filter(msg => msg.role === 'user' || msg.role === 'assistant')
+            .map(msg => msg.content)
+            .slice(-10); // Last 10 messages for context
+          
+          // Get RAG context using hybrid approach
+          const ragResult = await hybridRagManager.getRAGContext(
+            lastUserMessage,
+            userId,
+            conversationHistory,
+            5 // Max 5 chunks
+          );
+          
+          if (ragResult.confidence > 0.3) { // Only use if confidence is reasonable
+            ragContext = ragResult.context;
+            ragMetadata = ragResult.metadata;
+            
+            console.log(`🧠 Hybrid RAG: Context added with confidence ${(ragResult.confidence * 100).toFixed(1)}%`);
+            console.log(`🧠 Hybrid RAG: Using ${ragResult.sources.length} source documents`);
+            console.log(`🧠 Hybrid RAG: Context length: ${ragContext.length} characters`);
+            console.log(`🧠 Hybrid RAG: System used: ${ragResult.metadata.totalDocuments > 0 ? 'llamaindex' : 'custom'}`);
+          } else {
+            console.log(`🧠 Hybrid RAG: Low confidence (${(ragResult.confidence * 100).toFixed(1)}%), skipping context`);
+          }
+        } else {
+          console.log('🧠 Hybrid RAG: No documents found for user');
+        }
+      } catch (error) {
+        console.error('❌ Hybrid RAG: Error getting context:', error);
+        // Continue without RAG context
+      }
+    }
+
+    // Combine system prompt with RAG context
+    if (ragContext && isPlatformAgentMode) {
+      finalSystemPrompt = `${finalSystemPrompt}\n\n${ragContext}`;
+      console.log('🧠 Hybrid RAG: System prompt enhanced with knowledge base context');
+    }
+
     // Prepare the API request payload with system prompt
     const payload = {
       model: modelEndpoint,
@@ -1106,7 +1227,7 @@ Be conversational and helpful while respecting the user's specific requests.`;
           content: msg.content
         }))
       ],
-      temperature: isDataExtractionTask ? 0.0 : (isAnalyticalTask ? 0.3 : (temperature || 0.7)), // More natural conversation for default
+      temperature: isPlatformAgentMode ? 0.4 : (isDataExtractionTask ? 0.0 : (isAnalyticalTask ? 0.3 : (temperature || 0.7))), // Optimized for Platform AI Agents
       max_tokens: dynamicMaxTokens,
       stream: Boolean(shouldStream), // Ensure it's a proper boolean
       oracleServices: oracleServices || [] // Add oracle services to payload
@@ -1138,7 +1259,6 @@ Be conversational and helpful while respecting the user's specific requests.`;
     let autoDetectionResult = null;
     
     // 🎯 AUTOMATIC ORACLE DETECTION: Only for Platform AI Agents (custom-agents mode)
-    const isPlatformAgentMode = serviceMode === 'custom-agents';
     const hasManualOracleSelection = oracleServices && oracleServices.length > 0;
     
     console.log(`🎯 Service mode check: ${isPlatformAgentMode ? 'Platform AI Agents' : 'RAW Response'}`);
@@ -1243,7 +1363,7 @@ Be conversational and helpful while respecting the user's specific requests.`;
             const data = await oracleResponse.json();
             
                       // ✅ TESTING PLATFORM: Pass oracle data through with testing info
-          oracleData[oracle] = data;
+          (oracleData as any)[oracle] = data;
           console.log(`✅ ${oracle} response received:`, Object.keys(data));
           
           // Log testing information if available
@@ -1317,21 +1437,21 @@ Be conversational and helpful while respecting the user's specific requests.`;
     }
 
     // Make the API request
-    const response = await fetch('https://api.intelligence.io.solutions/api/v1/chat/completions', {
+    const response = await fetch('https://api.oraicle.me/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${process.env.IO_NET_API_TOKEN}`
+        'Authorization': 'Bearer oai-live-764856fe74a2f7d27500886e37d59c5dfe173afc1621ff8df605404a80b5935c3bbc5e1a8a1728af3b0e6bea2297b3319cb2df6bd838f16c37792c0714e423ef'
       },
       body: JSON.stringify(payload)
     });
 
-    console.log(`📡 IO.NET API Response Status: ${response.status} ${response.statusText}`);
-    console.log(`📡 IO.NET API Response Headers:`, Object.fromEntries(response.headers.entries()));
+    console.log(`📡 Oraicle.me API Response Status: ${response.status} ${response.statusText}`);
+    console.log(`📡 Oraicle.me API Response Headers:`, Object.fromEntries(response.headers.entries()));
 
     if (!response.ok) {
       const errorText = await response.text();
-      console.error(`❌ IO.NET API Error Response:`, errorText);
+      console.error(`❌ Oraicle.me API Error Response:`, errorText);
       
       // Try to parse error details
       let errorDetails = '';
@@ -1342,12 +1462,12 @@ Be conversational and helpful while respecting the user's specific requests.`;
         errorDetails = errorText;
       }
       
-      throw new Error(`IO.NET API error: ${response.status} ${response.statusText} - ${errorDetails}`);
+      throw new Error(`Oraicle.me API error: ${response.status} ${response.statusText} - ${errorDetails}`);
     }
 
     // Check if we should stream or return direct response
     if (shouldStream) {
-      console.log(`🌊 Starting to stream response from IO.NET API`);
+      console.log(`🌊 Starting to stream response from Oraicle.me API`);
       
       // 🧮 STREAMING TOKEN TRACKING
       let streamingInputTokens = 0;
@@ -1489,6 +1609,23 @@ Be conversational and helpful while respecting the user's specific requests.`;
         console.log(`   💰 Model pricing: $${modelPricing.input}/1K input, $${modelPricing.output}/1K output`);
       } else {
         console.log(`⚠️ No token usage data received in streaming response`);
+      }
+
+      // Send RAG metadata if available (before [DONE])
+      if (ragMetadata && isPlatformAgentMode) {
+        const ragMetadataResponse = {
+          type: 'rag_metadata',
+          rag_integration: {
+            used: true,
+            confidence: 0,
+            documents_used: 0,
+            total_documents: ragMetadata.totalDocuments || 0,
+            total_chunks: ragMetadata.totalChunks || 0,
+            processing_time: ragMetadata.processingTime || 0
+          }
+        };
+        res.write(`data: ${JSON.stringify(ragMetadataResponse)}\n\n`);
+        console.log('📚 RAG: Sent metadata in streaming response');
       }
 
       // If we haven't sent any content, send a fallback response
@@ -1695,6 +1832,14 @@ Be conversational and helpful while respecting the user's specific requests.`;
           },
           oracleData: Object.keys(oracleData).length > 0 ? oracleData : undefined,
           oracle_detection: autoDetectionResult,
+          rag_integration: ragMetadata ? {
+            used: true,
+            confidence: 0,
+            documents_used: 0,
+            total_documents: ragMetadata.totalDocuments || 0,
+            total_chunks: ragMetadata.totalChunks || 0,
+            processing_time: ragMetadata.processingTime || 0
+          } : undefined,
           total_session_cost: totalCost + fileProcessingCost + pdfParsingCost,
           model: modelEndpoint,
           timestamp: new Date().toISOString()

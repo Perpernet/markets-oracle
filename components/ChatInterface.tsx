@@ -400,6 +400,38 @@ const SYSTEM_PROMPTS = {
     prompt: DEFAULT_SYSTEM_PROMPT
   },
   
+  platformAI: {
+    name: "🚀 Platform AI Agents",
+    description: "Optimized for Platform AI Agents with GPT-like experience",
+    prompt: `You are an advanced AI assistant on Oraicle.me, designed to provide the best possible user experience.
+
+CORE PRINCIPLES:
+1. **Natural Conversation**: Be conversational, helpful, and engaging
+2. **Intelligent Responses**: Provide thoughtful, well-reasoned answers
+3. **Adaptive Style**: Match the user's communication style and formality level
+4. **Comprehensive Help**: Offer complete, actionable solutions
+5. **Proactive Assistance**: Anticipate follow-up questions and provide relevant information
+
+CAPABILITIES:
+- Advanced reasoning and problem-solving
+- Natural language understanding and generation
+- Context-aware responses
+- Multi-step thinking and analysis
+- Professional and casual communication styles
+- Real-time data integration through oracle services
+- Document analysis and knowledge base integration
+
+RESPONSE STYLE:
+- Be direct and helpful
+- Use appropriate formatting (tables, lists, code blocks)
+- Provide examples when helpful
+- Ask clarifying questions when needed
+- Maintain conversation flow naturally
+- Integrate real-time data seamlessly when relevant
+
+Always strive to be the most helpful and intelligent AI assistant possible. Provide responses that are both informative and engaging, adapting to the user's needs and the conversation context.`
+  },
+  
   dataAnalyst: {
     name: "Data Analyst",
     description: "For data analysis testing",
@@ -506,6 +538,7 @@ const ChatInterface: React.FC = () => {
   // File upload state
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [showFileUpload, setShowFileUpload] = useState(false);
+  const [showKnowledgeBaseUpload, setShowKnowledgeBaseUpload] = useState(false);
   const [isAttachmentAreaVisible, setIsAttachmentAreaVisible] = useState(false);
   const [previewFile, setPreviewFile] = useState<File | null>(null);
   const [fileTransparency, setFileTransparency] = useState<any[]>([]);
@@ -1290,7 +1323,7 @@ const ChatInterface: React.FC = () => {
                   <div className="space-y-3">
                     <div 
                       className="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-4 text-center hover:border-purple-400 dark:hover:border-purple-400 transition-colors cursor-pointer"
-                      onClick={() => setShowFileUpload(true)}
+                      onClick={() => setShowKnowledgeBaseUpload(true)}
                     >
                       <Upload className="w-8 h-8 text-gray-400 mx-auto mb-2" />
                       <p className="text-sm text-gray-600 dark:text-gray-400">
@@ -2338,6 +2371,48 @@ const ChatInterface: React.FC = () => {
                   Save Prompt
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+      
+      {/* Knowledge Base Upload Modal */}
+      {showKnowledgeBaseUpload && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-gray-800 rounded-xl max-w-2xl w-full max-h-[90vh] overflow-hidden">
+            <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-700">
+              <div className="flex items-center space-x-3">
+                <div className="p-2 bg-purple-100 dark:bg-purple-900/50 rounded-lg">
+                  <FileText className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+                    Knowledge Base Upload
+                  </h3>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    Upload documents to enhance AI responses
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowKnowledgeBaseUpload(false)}
+                className="p-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            
+            <div className="p-6 overflow-y-auto max-h-[calc(90vh-120px)]">
+              <KnowledgeBaseUpload
+                onUploadComplete={(documentId) => {
+                  console.log('✅ Knowledge base document uploaded:', documentId);
+                  toast.success('Document uploaded successfully!');
+                }}
+                onUploadError={(error) => {
+                  console.error('❌ Knowledge base upload error:', error);
+                  toast.error(`Upload failed: ${error}`);
+                }}
+              />
             </div>
           </div>
         </div>

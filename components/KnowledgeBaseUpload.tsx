@@ -134,15 +134,15 @@ export default function KnowledgeBaseUpload({
   };
 
   /**
-   * Upload single file using localStorage
+   * Upload single file using enhanced localStorage
    */
   const uploadFile = async (file: File): Promise<DocumentUploadResponse> => {
     try {
-      // Import localStorage manager
-      const { localStorageManager } = await import('../utils/knowledgeBase/localStorageManager');
+      // Import enhanced localStorage manager
+      const { enhancedLocalStorageManager } = await import('../utils/knowledgeBase/enhancedLocalStorageManager');
       
       // Validate file
-      const validation = localStorageManager.validateFile(file, 'demo-user');
+      const validation = enhancedLocalStorageManager.validateFile(file, 'demo-user');
       if (!validation.isValid) {
         return {
           success: false,
@@ -170,8 +170,8 @@ export default function KnowledgeBaseUpload({
         throw new Error(`Unsupported file type: ${file.type}`);
       }
 
-      // Create document in localStorage
-      const document = await localStorageManager.createDocument(
+      // Create enhanced document in localStorage
+      const document = await enhancedLocalStorageManager.createEnhancedDocument(
         'demo-user',
         file.name,
         file.type,
@@ -179,17 +179,11 @@ export default function KnowledgeBaseUpload({
         content
       );
 
-      // Process chunks asynchronously
-      processDocumentChunks(document.id, content).catch(error => {
-        console.error(`❌ Error processing chunks for document ${document.id}:`, error);
-        localStorageManager.updateDocumentStatus(document.id, 'demo-user', 'error', error.message);
-      });
-
       return {
         success: true,
         documentId: document.id,
         status: 'processing',
-        message: 'Document uploaded successfully and is being processed'
+        message: 'Document uploaded successfully and is being processed with advanced chunking'
       };
 
     } catch (error) {
@@ -203,26 +197,7 @@ export default function KnowledgeBaseUpload({
     }
   };
 
-  /**
-   * Process document chunks asynchronously
-   */
-  const processDocumentChunks = async (documentId: string, content: string): Promise<void> => {
-    try {
-      const { localStorageManager } = await import('../utils/knowledgeBase/localStorageManager');
-      const { createDocumentChunks } = await import('../utils/knowledgeBase/chunkingStrategy');
-      
-      // Create chunks
-      const chunks = await createDocumentChunks(content, documentId);
-      
-      // Add chunks to document
-      await localStorageManager.addDocumentChunks(documentId, 'demo-user', chunks);
-      
-      console.log(`✅ Document chunks processed: ${documentId} (${chunks.length} chunks)`);
-    } catch (error) {
-      console.error(`❌ Chunk processing error for ${documentId}:`, error);
-      throw error;
-    }
-  };
+
 
   /**
    * Update file status
