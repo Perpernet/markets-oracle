@@ -44,7 +44,8 @@ export default function KnowledgeBaseUpload({
       id: `${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
       file,
       status: 'uploading' as DocumentStatus,
-      progress: 0
+      progress: 0,
+      message: 'Starting upload...'
     }));
 
     setUploadedFiles(prev => [...prev, ...newFiles]);
@@ -78,18 +79,24 @@ export default function KnowledgeBaseUpload({
 
     for (const fileInfo of files) {
       try {
+        console.log('🔄 Processing file:', fileInfo.id, fileInfo.file.name);
+        
         // Update status to uploading
         updateFileStatus(fileInfo.id, 'uploading', 0, 'Uploading file...');
+        console.log('📤 Status updated to uploading');
 
         // Upload file
         const response = await uploadFile(fileInfo.file);
+        console.log('📥 Upload response received:', response);
 
         if (response.success) {
+          console.log('✅ Upload successful, updating status to:', response.status);
+          
           // Update status based on API response
           updateFileStatus(
             fileInfo.id, 
             response.status, // Use the status from API response
-            response.status === 'indexed' ? 100 : 50, 
+            100, // Always set to 100 when complete
             response.message || 'File processed successfully',
             undefined,
             response.documentId
@@ -100,6 +107,8 @@ export default function KnowledgeBaseUpload({
             onUploadComplete(response.documentId);
           }
         } else {
+          console.log('❌ Upload failed, updating status to error');
+          
           // Handle upload error
           updateFileStatus(
             fileInfo.id, 
@@ -114,7 +123,7 @@ export default function KnowledgeBaseUpload({
           }
         }
       } catch (error) {
-        console.error('Upload error:', error);
+        console.error('❌ Upload error:', error);
         
         updateFileStatus(
           fileInfo.id, 
@@ -134,10 +143,12 @@ export default function KnowledgeBaseUpload({
   };
 
   /**
-   * Upload single file using enhanced localStorage
+   * Upload single file
    */
   const uploadFile = async (file: File): Promise<DocumentUploadResponse> => {
     try {
+      console.log('🚀 Starting file upload:', file.name, file.type, file.size);
+      
       // Read file content
       let fileContent = '';
       if (file.type === 'text/plain' || file.type === 'text/markdown') {
@@ -157,6 +168,8 @@ export default function KnowledgeBaseUpload({
         throw new Error(`Unsupported file type: ${file.type}`);
       }
 
+      console.log('📄 File content read, length:', fileContent.length);
+
       // Prepare request body
       const requestBody = {
         file: {
@@ -171,23 +184,29 @@ export default function KnowledgeBaseUpload({
         })
       };
 
+      console.log('📤 Making API call to upload endpoint...');
+
       // Make API call to upload endpoint
       const response = await fetch('/api/knowledge-base/upload', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'x-service-mode': 'custom-agents', // Required for Platform AI Agents mode
+          'x-service-mode': 'custom-agents',
           'x-user-id': 'demo-user'
         },
         body: JSON.stringify(requestBody)
       });
 
+      console.log('📥 API response status:', response.status, response.statusText);
+
       if (!response.ok) {
         const errorData = await response.json();
+        console.error('❌ API error response:', errorData);
         throw new Error(errorData.message || `Upload failed: ${response.status}`);
       }
 
       const result = await response.json();
+      console.log('✅ API success response:', result);
       
       return {
         success: result.success,
@@ -198,7 +217,7 @@ export default function KnowledgeBaseUpload({
       };
 
     } catch (error) {
-      console.error('Upload error:', error);
+      console.error('❌ Upload error:', error);
       return {
         success: false,
         status: 'error',
@@ -207,8 +226,6 @@ export default function KnowledgeBaseUpload({
       };
     }
   };
-
-
 
   /**
    * Update file status
@@ -221,6 +238,8 @@ export default function KnowledgeBaseUpload({
     error?: string,
     documentId?: string
   ) => {
+    console.log(`🔄 Updating file ${fileId}: status=${status}, progress=${progress}, message="${message}"`);
+    
     setUploadedFiles(prev => 
       prev.map(file => 
         file.id === fileId 
@@ -243,8 +262,9 @@ export default function KnowledgeBaseUpload({
   const getStatusIcon = (status: DocumentStatus) => {
     switch (status) {
       case 'uploading':
-      case 'processing':
         return <Loader2 className="w-4 h-4 animate-spin text-blue-500" />;
+      case 'processing':
+        return <Loader2 className="w-4 h-4 animate-spin text-yellow-500" />;
       case 'indexed':
         return <CheckCircle className="w-4 h-4 text-green-500" />;
       case 'error':
@@ -260,14 +280,37 @@ export default function KnowledgeBaseUpload({
   const getStatusColor = (status: DocumentStatus) => {
     switch (status) {
       case 'uploading':
-      case 'processing':
         return 'text-blue-600';
+      case 'processing':
+        return 'text-yellow-600';
       case 'indexed':
         return 'text-green-600';
       case 'error':
         return 'text-red-600';
       default:
         return 'text-gray-600';
+    }
+  };
+
+  /**
+   * Get display message based on status
+   */
+  const getDisplayMessage = (fileInfo: UploadedFile) => {
+    if (fileInfo.error) {
+      return fileInfo.error;
+    }
+    
+    switch (fileInfo.status) {
+      case 'uploading':
+        return 'Uploading file...';
+      case 'processing':
+        return 'File uploaded, processing...';
+      case 'indexed':
+        return 'File uploaded and processed successfully';
+      case 'error':
+        return 'Upload failed';
+      default:
+        return fileInfo.message || 'Unknown status';
     }
   };
 
@@ -347,16 +390,9 @@ export default function KnowledgeBaseUpload({
                   <p className="text-xs text-gray-500 dark:text-gray-400">
                     {(fileInfo.file.size / 1024 / 1024).toFixed(2)} MB
                   </p>
-                  {fileInfo.message && (
-                    <p className={`text-xs ${getStatusColor(fileInfo.status)}`}>
-                      {fileInfo.message}
-                    </p>
-                  )}
-                  {fileInfo.error && (
-                    <p className="text-xs text-red-600">
-                      {fileInfo.error}
-                    </p>
-                  )}
+                  <p className={`text-xs ${getStatusColor(fileInfo.status)}`}>
+                    {getDisplayMessage(fileInfo)}
+                  </p>
                 </div>
               </div>
 
