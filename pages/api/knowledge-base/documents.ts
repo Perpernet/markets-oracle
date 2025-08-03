@@ -2,7 +2,9 @@
 // Platform AI Agents - List uploaded documents
 
 import { NextApiRequest, NextApiResponse } from 'next';
-import { getUserDocuments } from './upload';
+
+// Simple in-memory storage for documents (temporary until unified storage is fixed)
+const documentStorage = new Map<string, any[]>();
 
 export default async function handler(
   req: NextApiRequest,
@@ -36,16 +38,16 @@ export default async function handler(
 
     console.log(`📋 Getting documents for user: ${userId}`);
 
-    // Get user documents
-    const documents = await getUserDocuments(userId);
-
-    console.log(`✅ Found ${documents.length} documents for user: ${userId}`);
+    // Get documents from simple storage
+    const userDocuments = documentStorage.get(userId) || [];
+    
+    console.log(`✅ Found ${userDocuments.length} documents for user: ${userId}`);
 
     return res.status(200).json({
       success: true,
-      documents: documents,
-      total: documents.length,
-      storage: 'memory' // Will be 'vercel' in production
+      documents: userDocuments,
+      total: userDocuments.length,
+      storage: 'memory'
     });
 
   } catch (error) {
@@ -58,4 +60,17 @@ export default async function handler(
       error: error instanceof Error ? error.message : 'Unknown error'
     });
   }
+}
+
+// Export function to add documents to storage (called by upload API)
+export function addDocumentToStorage(userId: string, document: any) {
+  if (!documentStorage.has(userId)) {
+    documentStorage.set(userId, []);
+  }
+  
+  const userDocs = documentStorage.get(userId)!;
+  userDocs.push(document);
+  
+  console.log(`📚 Added document to storage for user ${userId}: ${document.name}`);
+  console.log(`📚 Total documents for user ${userId}: ${userDocs.length}`);
 } 

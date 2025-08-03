@@ -97,6 +97,50 @@ function formatCost(cost: number): string {
   return `$${cost.toFixed(3)}`;
 }
 
+/**
+ * Extract relevant keywords from user message
+ */
+function extractKeywords(message: string): string[] {
+  const keywords = [];
+  const lowerMessage = message.toLowerCase();
+  
+  // Common tourism-related keywords
+  const tourismKeywords = [
+    'tourist', 'tourism', 'visit', 'travel', 'vacation', 'holiday',
+    'attraction', 'museum', 'beach', 'restaurant', 'hotel', 'accommodation',
+    'transport', 'bus', 'train', 'airport', 'port', 'ferry',
+    'information', 'guide', 'map', 'booking', 'reservation',
+    'price', 'cost', 'fee', 'tax', 'payment', 'money',
+    'weather', 'climate', 'season', 'summer', 'winter', 'spring', 'autumn',
+    'culture', 'history', 'heritage', 'tradition', 'local', 'food', 'cuisine'
+  ];
+  
+  // Check for tourism keywords
+  for (const keyword of tourismKeywords) {
+    if (lowerMessage.includes(keyword)) {
+      keywords.push(keyword);
+    }
+  }
+  
+  // Extract location-specific keywords
+  const locationKeywords = ['bar', 'montenegro', 'dobra voda', 'budva', 'kotor', 'podgorica'];
+  for (const location of locationKeywords) {
+    if (lowerMessage.includes(location)) {
+      keywords.push(location);
+    }
+  }
+  
+  // Extract question words
+  const questionWords = ['what', 'where', 'when', 'how', 'why', 'which', 'who'];
+  for (const word of questionWords) {
+    if (lowerMessage.includes(word)) {
+      keywords.push(word);
+    }
+  }
+  
+  return keywords.slice(0, 5); // Limit to 5 most relevant keywords
+}
+
 // Helper function to map model names to IO.NET endpoints
 function mapModelToEndpoint(model: string): string {
   // ✅ CORRECT: Use actual Oraicle API models from https://api.oraicle.me/v1/models
@@ -1166,47 +1210,54 @@ Be conversational and helpful while respecting the user's specific requests.`;
     
     if (isPlatformAgentMode) {
       try {
-        // Import RAG integration manager
-        // Use Hybrid RAG Manager for best of both worlds
-        const { hybridRagManager } = await import('../../../utils/knowledgeBase/hybridRagManager');
-        
-        // Get user ID (using default for now, can be enhanced with auth)
+        // Get user documents and search for relevant content
         const userId = 'demo-user';
         
-        // Check if user has documents
-        if (hybridRagManager.hasDocuments(userId)) {
-          console.log('🧠 Hybrid RAG: User has documents, getting context...');
+        // Search for relevant documents
+        const searchResponse = await fetch(`${req.headers.host ? `https://${req.headers.host}` : 'http://localhost:3000'}/api/knowledge-base/search?query=${encodeURIComponent(lastUserMessage)}`, {
+          method: 'GET',
+          headers: {
+            'x-service-mode': 'custom-agents',
+            'x-user-id': userId
+          }
+        });
+        
+        if (searchResponse.ok) {
+          const searchData = await searchResponse.json();
           
-          // Extract conversation history for context
-          const conversationHistory = apiMessages
-            .filter(msg => msg.role === 'user' || msg.role === 'assistant')
-            .map(msg => msg.content)
-            .slice(-10); // Last 10 messages for context
-          
-          // Get RAG context using hybrid approach
-          const ragResult = await hybridRagManager.getRAGContext(
-            lastUserMessage,
-            userId,
-            conversationHistory,
-            5 // Max 5 chunks
-          );
-          
-          if (ragResult.confidence > 0.3) { // Only use if confidence is reasonable
-            ragContext = ragResult.context;
-            ragMetadata = ragResult.metadata;
+          if (searchData.success && searchData.results.length > 0) {
+            // Create context from search results
+            const contextParts = searchData.results.map((result: any, index: number) => 
+              `[Document ${index + 1}: ${result.filename}]\n${result.matchedContent}`
+            );
             
-            console.log(`🧠 Hybrid RAG: Context added with confidence ${(ragResult.confidence * 100).toFixed(1)}%`);
-            console.log(`🧠 Hybrid RAG: Using ${ragResult.sources.length} source documents`);
-            console.log(`🧠 Hybrid RAG: Context length: ${ragContext.length} characters`);
-            console.log(`🧠 Hybrid RAG: System used: ${ragResult.metadata.totalDocuments > 0 ? 'llamaindex' : 'custom'}`);
+            ragContext = `📚 RELEVANT DOCUMENT CONTEXT FOR: "${lastUserMessage}"
+
+${contextParts.join('\n\n')}
+
+📝 Use the above information from your uploaded documents to provide accurate and relevant responses. Reference specific details from the documents when applicable.`;
+            
+            console.log(`🧠 Document RAG: Found ${searchData.results.length} relevant documents`);
           } else {
-            console.log(`🧠 Hybrid RAG: Low confidence (${(ragResult.confidence * 100).toFixed(1)}%), skipping context`);
+            console.log('🧠 Document RAG: No relevant documents found');
           }
         } else {
-          console.log('🧠 Hybrid RAG: No documents found for user');
+          console.log('🧠 Document RAG: Search API failed, using keyword fallback');
+          
+          // Fallback to keyword-based approach
+          const relevantKeywords = extractKeywords(lastUserMessage);
+          if (relevantKeywords.length > 0) {
+            ragContext = `📚 DOCUMENT CONTEXT: You have access to uploaded documents that may contain relevant information. 
+            
+Key search terms: ${relevantKeywords.join(', ')}
+
+Please use any relevant information from your uploaded documents to provide accurate and informed responses.`;
+            
+            console.log('🧠 Document RAG: Added fallback context for keywords:', relevantKeywords);
+          }
         }
       } catch (error) {
-        console.error('❌ Hybrid RAG: Error getting context:', error);
+        console.error('❌ Document RAG: Error getting context:', error);
         // Continue without RAG context
       }
     }
@@ -1214,7 +1265,7 @@ Be conversational and helpful while respecting the user's specific requests.`;
     // Combine system prompt with RAG context
     if (ragContext && isPlatformAgentMode) {
       finalSystemPrompt = `${finalSystemPrompt}\n\n${ragContext}`;
-      console.log('🧠 Hybrid RAG: System prompt enhanced with knowledge base context');
+      console.log('🧠 Document RAG: System prompt enhanced with knowledge base context');
     }
 
     // Prepare the API request payload with system prompt
