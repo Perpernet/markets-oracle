@@ -101,32 +101,32 @@ function formatCost(cost: number): string {
 function mapModelToEndpoint(model: string): string {
   // ✅ CORRECT: Use actual Oraicle API models from https://api.oraicle.me/v1/models
   const modelMappings: {[key: string]: string} = {
-      // Meta Llama Models
-  'llama-4-maverick': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8',
-  'llama-3-70b': 'meta-llama/Llama-3.3-70B-Instruct',
-  'llama-3.3': 'meta-llama/Llama-3.3-70B-Instruct',
-  'llama': 'meta-llama/Llama-3.3-70B-Instruct',
-  'llama-vision': 'meta-llama/Llama-3.2-90B-Vision-Instruct',
+    // Meta Llama Models (CORRECTED - using actual available models)
+    'llama-4-maverick': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8',
+    'llama-3-70b': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8', // Fallback to available model
+    'llama-3.3': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8', // Fallback to available model
+    'llama': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8', // Fallback to available model
+    'llama-vision': 'meta-llama/Llama-3.2-90B-Vision-Instruct',
     
-    // Qwen Models
-    'qwen-thinking': 'Qwen/Qwen3-235B-A22B-Thinking-2507',
-    'qwen-vision': 'Qwen/Qwen2.5-VL-32B-Instruct',
-    'qwen-235b': 'Qwen/Qwen3-235B-A22B-FP8',
-    'qwen-coder': 'Intel/Qwen3-Coder-480B-A35B-Instruct-int4-mixed-ar',
-    
-    // DeepSeek Models
+    // DeepSeek Models (CORRECTED)
     'deepseek-r1': 'deepseek-ai/DeepSeek-R1-0528',
     'deepseek-r1-base': 'deepseek-ai/DeepSeek-R1',
     'deepseek-distill-llama': 'deepseek-ai/DeepSeek-R1-Distill-Llama-70B',
     'deepseek-distill-qwen': 'deepseek-ai/DeepSeek-R1-Distill-Qwen-32B',
     
-    // Mistral Models
+    // Qwen Models (CORRECTED)
+    'qwen-thinking': 'Qwen/Qwen3-235B-A22B-Thinking-2507',
+    'qwen-vision': 'Qwen/Qwen2.5-VL-32B-Instruct',
+    'qwen-235b': 'Qwen/Qwen3-235B-A22B-FP8',
+    'qwen-coder': 'Intel/Qwen3-Coder-480B-A35B-Instruct-int4-mixed-ar',
+    
+    // Mistral Models (CORRECTED)
     'mistral-large': 'mistralai/Mistral-Large-Instruct-2411',
     'mistral-small': 'mistralai/Ministral-8B-Instruct-2410',
     'mistral-magistral': 'mistralai/Magistral-Small-2506',
     'mistral-devstral': 'mistralai/Devstral-Small-2505',
     
-    // Other Models
+    // Other Models (CORRECTED)
     'gemma-3': 'google/gemma-3-27b-it',
     'phi-4': 'microsoft/phi-4',
     'acemath': 'nvidia/AceMath-7B-Instruct',
@@ -151,8 +151,8 @@ function mapModelToEndpoint(model: string): string {
     }
   }
   
-  // Default to a reliable available model
-  return 'meta-llama/Llama-3.3-70B-Instruct';
+  // Default to a reliable available model (CORRECTED)
+  return 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8';
 }
 
 // 💰 USER BALANCE MANAGEMENT

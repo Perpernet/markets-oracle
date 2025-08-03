@@ -179,7 +179,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
   const [isNewConversation, setIsNewConversation] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [availableModels, setAvailableModels] = useState<Model[]>(DEFAULT_MODELS);
-  const [selectedModel, setSelectedModel] = useState<string | ModelType>('meta-llama/Llama-3.3-70B-Instruct');
+  const [selectedModel, setSelectedModel] = useState<string | ModelType>('meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8');
   const [enabledOracles, setEnabledOracles] = useState<string[]>([]);
   const [tokenUsage, setTokenUsage] = useState({
     input: 0,

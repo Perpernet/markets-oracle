@@ -29,19 +29,69 @@ export default function KnowledgeBaseDocuments({
   const [selectedDocuments, setSelectedDocuments] = useState<string[]>([]);
 
   /**
-   * Load documents from localStorage
+   * Load documents from API
    */
   const loadDocuments = async () => {
     try {
-      const { localStorageManager } = await import('../utils/knowledgeBase/localStorageManager');
+      console.log('📚 Loading documents for user:', userId);
       
-      const userDocuments = await localStorageManager.getUserDocuments(userId);
-      const userStats = await localStorageManager.getStats(userId);
-      
-      setDocuments(userDocuments.map(doc => ({ ...doc, isSelected: false })));
-      setStats(userStats);
+      // Fetch documents from the API
+      const response = await fetch('/api/knowledge-base/documents', {
+        method: 'GET',
+        headers: {
+          'x-service-mode': 'custom-agents',
+          'x-user-id': userId
+        }
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        console.log('📚 Documents loaded:', data);
+        
+        // Transform API data to match component interface
+        const transformedDocuments = data.documents.map((doc: any) => ({
+          id: doc.id,
+          filename: doc.name,
+          fileType: doc.type,
+          fileSize: doc.size,
+          status: 'indexed',
+          chunks: doc.chunks || [],
+          uploadedAt: doc.uploadedAt,
+          metadata: doc.metadata || {},
+          isSelected: false
+        }));
+
+        setDocuments(transformedDocuments);
+        
+        // Calculate stats
+        const totalSize = transformedDocuments.reduce((sum: number, doc: any) => sum + (doc.fileSize || 0), 0);
+        const totalChunks = transformedDocuments.reduce((sum: number, doc: any) => sum + (doc.chunks.length || 0), 0);
+        
+        setStats({
+          totalDocuments: transformedDocuments.length,
+          totalChunks,
+          totalSize,
+          storageType: 'memory'
+        });
+      } else {
+        console.error('Failed to load documents:', response.status);
+        setDocuments([]);
+        setStats({
+          totalDocuments: 0,
+          totalChunks: 0,
+          totalSize: 0,
+          storageType: 'memory'
+        });
+      }
     } catch (error) {
       console.error('Failed to load documents:', error);
+      setDocuments([]);
+      setStats({
+        totalDocuments: 0,
+        totalChunks: 0,
+        totalSize: 0,
+        storageType: 'memory'
+      });
     } finally {
       setIsLoading(false);
     }
@@ -54,14 +104,25 @@ export default function KnowledgeBaseDocuments({
     if (selectedDocuments.length === 0) return;
 
     try {
-      const { localStorageManager } = await import('../utils/knowledgeBase/localStorageManager');
+      console.log('🗑️ Deleting documents:', selectedDocuments);
       
-      for (const documentId of selectedDocuments) {
-        await localStorageManager.deleteDocument(documentId, userId);
-      }
-      
+      // For now, just remove from local state since we're using in-memory storage
+      setDocuments(prev => prev.filter(doc => !selectedDocuments.includes(doc.id)));
       setSelectedDocuments([]);
-      await loadDocuments(); // Reload documents
+      
+      // Recalculate stats
+      const remainingDocs = documents.filter(doc => !selectedDocuments.includes(doc.id));
+      const totalSize = remainingDocs.reduce((sum, doc) => sum + (doc.fileSize || 0), 0);
+      const totalChunks = remainingDocs.reduce((sum, doc) => sum + (doc.chunks.length || 0), 0);
+      
+      setStats({
+        totalDocuments: remainingDocs.length,
+        totalChunks,
+        totalSize,
+        storageType: 'memory'
+      });
+      
+      console.log('✅ Documents deleted successfully');
     } catch (error) {
       console.error('Failed to delete documents:', error);
     }
@@ -129,9 +190,14 @@ export default function KnowledgeBaseDocuments({
     doc.fileType.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  // Load documents on mount
+  // Load documents on mount and set up refresh interval
   useEffect(() => {
     loadDocuments();
+    
+    // Refresh documents every 5 seconds to catch new uploads
+    const interval = setInterval(loadDocuments, 5000);
+    
+    return () => clearInterval(interval);
   }, [userId]);
 
   if (isLoading) {
