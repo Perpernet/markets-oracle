@@ -85,12 +85,12 @@ export default function KnowledgeBaseUpload({
         const response = await uploadFile(fileInfo.file);
 
         if (response.success) {
-          // Update status to processing
+          // Update status based on API response
           updateFileStatus(
             fileInfo.id, 
-            'processing', 
-            100, 
-            'File uploaded, processing...',
+            response.status, // Use the status from API response
+            response.status === 'indexed' ? 100 : 50, 
+            response.message || 'File processed successfully',
             undefined,
             response.documentId
           );

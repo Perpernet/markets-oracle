@@ -2,6 +2,7 @@
 // Platform AI Agents - Simple Document Upload for Testing & Production
 
 import { NextApiRequest, NextApiResponse } from 'next';
+import { DocumentUploadResponse, DocumentStatus } from '../../../types/knowledgeBase';
 
 // Simple in-memory storage for testing (can be replaced with Vercel storage)
 const documentStorage = new Map<string, any>();
@@ -24,7 +25,7 @@ process.on('uncaughtException', (error) => {
  */
 export default async function handler(
   req: NextApiRequest,
-  res: NextApiResponse
+  res: NextApiResponse<DocumentUploadResponse>
 ) {
   try {
     console.log('📤 Knowledge Base Upload API called');
@@ -34,7 +35,7 @@ export default async function handler(
     if (serviceMode !== 'custom-agents') {
       return res.status(403).json({
         success: false,
-        status: 'error',
+        status: 'error' as DocumentStatus,
         message: 'Knowledge base upload is only available in Platform AI Agents mode',
         error: 'SERVICE_MODE_REQUIRED'
       });
@@ -44,7 +45,7 @@ export default async function handler(
     if (req.method !== 'POST') {
       return res.status(405).json({
         success: false,
-        status: 'error',
+        status: 'error' as DocumentStatus,
         message: `Method ${req.method} not allowed. Only POST is supported.`,
         error: 'METHOD_NOT_ALLOWED'
       });
@@ -56,7 +57,7 @@ export default async function handler(
     if (!userId) {
       return res.status(401).json({
         success: false,
-        status: 'error',
+        status: 'error' as DocumentStatus,
         message: 'User ID is required for document upload',
         error: 'USER_ID_REQUIRED'
       });
@@ -75,7 +76,7 @@ export default async function handler(
     
     return res.status(500).json({
       success: false,
-      status: 'error',
+      status: 'error' as DocumentStatus,
       message: 'An error occurred during document upload',
       error: error instanceof Error ? error.message : 'Unknown error'
     });
@@ -88,7 +89,7 @@ export default async function handler(
 async function handleFileUpload(
   req: NextApiRequest, 
   userId: string
-): Promise<any> {
+): Promise<DocumentUploadResponse> {
   const startTime = Date.now();
   
   try {
@@ -101,7 +102,7 @@ async function handleFileUpload(
       console.log('❌ No file in request body');
       return {
         success: false,
-        status: 'error',
+        status: 'error' as DocumentStatus,
         message: 'No file provided',
         error: 'File is required for upload'
       };
@@ -114,7 +115,7 @@ async function handleFileUpload(
       console.log('❌ Invalid file data');
       return {
         success: false,
-        status: 'error',
+        status: 'error' as DocumentStatus,
         message: 'Invalid file data',
         error: 'File name and content are required'
       };
@@ -129,7 +130,7 @@ async function handleFileUpload(
       console.log('❌ Failed to extract content');
       return {
         success: false,
-        status: 'error',
+        status: 'error' as DocumentStatus,
         message: 'Failed to extract document content',
         error: 'Document content extraction failed'
       };
@@ -167,12 +168,9 @@ async function handleFileUpload(
     return {
       success: true,
       documentId: documentId,
-      status: 'completed',
+      status: 'indexed' as DocumentStatus, // Changed from 'completed' to 'indexed'
       message: 'Document uploaded and processed successfully',
-      processingTime,
-      chunks: document.chunks.length,
-      system: 'simple-document-processor',
-      storage: 'memory' // Will be 'vercel' in production
+      processingTime
     };
 
   } catch (error) {
@@ -181,7 +179,7 @@ async function handleFileUpload(
     
     return {
       success: false,
-      status: 'error',
+      status: 'error' as DocumentStatus,
       message: 'Upload processing failed',
       error: error instanceof Error ? error.message : 'Unknown error',
       processingTime
