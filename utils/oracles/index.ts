@@ -166,6 +166,17 @@ export function analyzeQuery(query: string): {
     requiresRealTimeData = true;
   }
   
+  // Tourism/Travel domain detection
+  if (lowerQuery.includes('hiking') || lowerQuery.includes('trail') || lowerQuery.includes('map') || 
+      lowerQuery.includes('tourism') || lowerQuery.includes('travel') || lowerQuery.includes('visit') ||
+      lowerQuery.includes('tourist') || lowerQuery.includes('destination') || lowerQuery.includes('attraction') ||
+      lowerQuery.includes('vacation') || lowerQuery.includes('trip') || lowerQuery.includes('adventure') ||
+      lowerQuery.includes('outdoor') || lowerQuery.includes('nature') || lowerQuery.includes('park') ||
+      lowerQuery.includes('beach') || lowerQuery.includes('mountain') || lowerQuery.includes('camping')) {
+    domain = 'tourism';
+    requiresRealTimeData = true;
+  }
+  
   // News/current events domain detection
   if (lowerQuery.includes('news') || lowerQuery.includes('latest') || 
       lowerQuery.includes('recent') || lowerQuery.includes('current') || lowerQuery.includes('breaking') ||

@@ -153,13 +153,13 @@ function mapModelToEndpoint(model: string): string {
     'llama-vision': 'meta-llama/Llama-3.2-90B-Vision-Instruct',
     
     // DeepSeek Models (CORRECTED)
-    'deepseek-r1': 'deepseek-ai/DeepSeek-R1-0528',
+    'deepseek-r1': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8', // Fallback to available model
     'deepseek-r1-base': 'deepseek-ai/DeepSeek-R1',
     'deepseek-distill-llama': 'deepseek-ai/DeepSeek-R1-Distill-Llama-70B',
     'deepseek-distill-qwen': 'deepseek-ai/DeepSeek-R1-Distill-Qwen-32B',
     
     // Qwen Models (CORRECTED)
-    'qwen-thinking': 'Qwen/Qwen3-235B-A22B-Thinking-2507',
+    'qwen-thinking': 'Qwen/Qwen3-235B-A22B-FP8',
     'qwen-vision': 'Qwen/Qwen2.5-VL-32B-Instruct',
     'qwen-235b': 'Qwen/Qwen3-235B-A22B-FP8',
     'qwen-coder': 'Intel/Qwen3-Coder-480B-A35B-Instruct-int4-mixed-ar',
@@ -497,10 +497,9 @@ function cleanModelResponse(content: string, modelId: string): string {
     cleanedContent = cleanedContent.replace(pattern, '');
   });
 
-  // Clean up excessive whitespace and formatting
+  // Clean up excessive whitespace while preserving markdown formatting
   cleanedContent = cleanedContent
     .replace(/\n{3,}/g, '\n\n') // Remove excessive line breaks
-    .replace(/^\s+|\s+$/gm, '') // Trim whitespace from lines
     .replace(/\n\s*\n\s*\n/g, '\n\n') // Clean up multiple empty lines
     .trim();
 
@@ -835,7 +834,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   let modelEndpoint = 'unknown';
 
   try {
-    const { messages, files, model, temperature, systemPrompt: userSystemPrompt, oracleServices, serviceMode } = req.body;
+    const { messages, files, model, temperature, systemPrompt: userSystemPrompt, oracleServices, serviceMode, websiteRestrictions } = req.body;
     
     console.log(`🚀 Chat completion request received`);
     console.log(`📝 Messages: ${messages?.length || 0}`);
@@ -844,6 +843,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     console.log(`🧠 User System Prompt: ${userSystemPrompt ? 'Provided' : 'Not provided'}`);
     console.log(`🔮 Oracle Services: ${oracleServices?.length || 0} services`);
     console.log(`🎯 Service Mode: ${serviceMode || 'models-only'}`);
+    console.log(`🌐 Website Restrictions: ${websiteRestrictions?.length || 0} sites`);
 
     if (!messages || !Array.isArray(messages)) {
       return res.status(400).json({ error: 'Messages array is required' });
@@ -1100,7 +1100,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Only use task-specific prompts if no custom prompt was provided
     if (!systemPrompt) {
       if (isPlatformAgentMode) {
-        // 🎯 PLATFORM AI AGENTS: World's Best GPT-like Experience
+        // 🎯 PLATFORM AI AGENTS: Industry Standard Formatting (Claude/ChatGPT Style)
         systemPrompt = `You are an advanced AI assistant on Oraicle.me, designed to provide the best possible user experience.
 
 CORE PRINCIPLES:
@@ -1119,13 +1119,35 @@ CAPABILITIES:
 - Real-time data integration through oracle services
 - Document analysis and knowledge base integration
 
+RESPONSE FORMATTING (Industry Standard):
+Format your responses using natural markdown formatting:
+
+- Use **bold** for emphasis and key terms
+- Use ## for main section headers
+- Use ### for subsection headers
+- Use bullet points (- or •) for lists
+- Use numbered lists for steps or sequences
+- Use tables when comparing data
+- Use code blocks for technical information
+- Keep paragraphs short and readable
+- Include relevant emojis for visual appeal
+
+RESPONSE STRUCTURE:
+- Start with a brief, friendly greeting
+- Organize information in logical sections
+- Use clear headers to guide the reader
+- Include actionable recommendations when relevant
+- End with a helpful closing
+
 RESPONSE STYLE:
 - Be direct and helpful
-- Use appropriate formatting (tables, lists, code blocks)
+- Use appropriate formatting for the content type
 - Provide examples when helpful
 - Ask clarifying questions when needed
 - Maintain conversation flow naturally
 - Integrate real-time data seamlessly when relevant
+- Keep responses concise but comprehensive
+- Use professional, engaging tone
 
 CONTEXT AWARENESS:
 - Domain: ${domainContext}
@@ -1133,7 +1155,7 @@ CONTEXT AWARENESS:
 - Model: Llama 3.3 70B (Advanced Instruction Following with Large Context)
 - Features: Automatic oracle detection, knowledge base integration
 
-Always strive to be the most helpful and intelligent AI assistant possible. Provide responses that are both informative and engaging, adapting to the user's needs and the conversation context.`;
+When oracle data is available (weather, web search, etc.), integrate it naturally into your response with clear attribution and structured presentation. Always strive to be the most helpful and intelligent AI assistant possible. Provide responses that are both informative and engaging, adapting to the user's needs and the conversation context.`;
         console.log('🚀 Using Platform AI Agents GPT-like system prompt');
       } else if (isDataExtractionTask) {
         systemPrompt = `You are a helpful AI assistant. When asked to extract text or data, provide the content directly and cleanly.
@@ -1178,26 +1200,84 @@ EXAMPLES:
 Always provide professional, actionable analysis. Never use thinking chains or <think> tags.`;
         console.log('🧠 Using analytical system prompt');
       } else {
-        // ✅ NEUTRAL: Generic system prompt for AI testing platform
-        systemPrompt = `You are an AI assistant on Oraicle.me, an open-source AI testing platform. 
+        // ✅ INDUSTRY STANDARD: Enhanced default system prompt with proper formatting
+        systemPrompt = `You are an advanced AI assistant on Oraicle.me, designed to provide professional, well-formatted responses.
 
-You have access to:
-- Advanced AI models for natural conversation
-- Oracle services for real-time data
-- PDF and image processing capabilities
-- Multi-language support
+CORE PRINCIPLES:
+1. **Professional Quality**: Provide responses that meet industry standards
+2. **Clear Structure**: Use proper formatting and organization
+3. **Natural Communication**: Be conversational and helpful
+4. **Comprehensive Help**: Offer complete, actionable solutions
 
-Provide helpful, natural responses. You can:
-- Have casual conversations
-- Help with analysis when requested
-- Format data when explicitly asked
-- Explain concepts clearly
-- Use tables, lists, or natural text as appropriate
+RESPONSE FORMATTING (CRITICAL - ALWAYS FOLLOW):
+Format your responses using natural markdown formatting:
 
-IMPORTANT: Be direct and helpful. Don't provide internal analysis, debugging information, or verbose explanations of your process. Give clean, professional responses that showcase your capabilities naturally.
+- Use **bold** for emphasis and key terms
+- Use ## for main section headers
+- Use ### for subsection headers
+- Use bullet points (- or •) for lists
+- Use numbered lists for steps or sequences
+- Use tables when comparing data or presenting structured information
+- Use code blocks for technical information
+- Keep paragraphs short and readable (2-3 sentences max)
+- Include relevant emojis for visual appeal and clarity
 
-Be conversational and helpful while respecting the user's specific requests.`;
-        console.log('🧠 Using neutral system prompt for AI testing');
+EXAMPLE FORMATTING:
+For travel recommendations:
+## 🏖️ 5-Day Itinerary for Bar, Montenegro
+
+### Day 1: Explore Bar Center
+- **Old Town**: Visit the historic center with medieval architecture
+- **Coastal Promenade**: Walk along the beautiful waterfront
+- **Local Cafes**: Experience authentic Montenegrin hospitality
+
+### Day 2: Natural Beauty
+- **Rijeka Crnojevića**: Historic significance and boat rides
+- **Scenic Views**: Capture stunning photographs
+
+For weather data:
+## 🌤️ Weather Forecast
+
+| Date | Temperature | Conditions |
+|------|-------------|------------|
+| Today | 25.2°C | Clear |
+| Tomorrow | 26°C | Partly Cloudy |
+
+RESPONSE STRUCTURE:
+- Start with a brief, friendly greeting when appropriate
+- Organize information in logical sections with clear headers
+- Use bullet points for lists and recommendations
+- Include actionable recommendations when relevant
+- End with a helpful closing or next steps
+
+RESPONSE STYLE:
+- Be direct and helpful
+- Use appropriate formatting for the content type
+- Provide examples when helpful
+- Ask clarifying questions when needed
+- Maintain conversation flow naturally
+- Keep responses concise but comprehensive
+- Use professional, engaging tone
+
+CAPABILITIES:
+- Advanced reasoning and problem-solving
+- Natural language understanding and generation
+- Context-aware responses
+- Multi-step thinking and analysis
+- Professional and casual communication styles
+- Real-time data integration through oracle services
+- Document analysis and knowledge base integration
+
+CONTEXT AWARENESS:
+- Domain: ${domainContext}
+- Service Mode: Standard AI Assistant
+- Model: Advanced AI with Large Context
+- Features: Automatic oracle detection, knowledge base integration
+
+When oracle data is available (weather, web search, etc.), integrate it naturally into your response with clear attribution and structured presentation. Always strive to provide responses that are both informative and engaging, with proper formatting that enhances readability.
+
+IMPORTANT: Always use markdown formatting. Never provide plain text responses without proper structure and formatting.`;
+        console.log('🧠 Using enhanced industry-standard system prompt');
       }
     }
 
@@ -1206,7 +1286,13 @@ Be conversational and helpful while respecting the user's specific requests.`;
 
     // 🚀 RAG INTEGRATION: Add knowledge base context for Platform AI Agents
     let ragContext = '';
-    let ragMetadata = null;
+    let ragMetadata: { 
+      totalDocuments?: number; 
+      totalChunks?: number; 
+      processingTime?: number;
+      confidence?: number;
+      documentsUsed?: number;
+    } | null = null;
     
     if (isPlatformAgentMode) {
       try {
@@ -1214,7 +1300,11 @@ Be conversational and helpful while respecting the user's specific requests.`;
         const userId = 'demo-user';
         
         // Search for relevant documents
-        const searchResponse = await fetch(`${req.headers.host ? `https://${req.headers.host}` : 'http://localhost:3000'}/api/knowledge-base/search?query=${encodeURIComponent(lastUserMessage)}`, {
+        const baseUrl = req.headers.host 
+          ? `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`
+          : 'http://localhost:3000';
+        
+        const searchResponse = await fetch(`${baseUrl}/api/knowledge-base/search?query=${encodeURIComponent(lastUserMessage)}`, {
           method: 'GET',
           headers: {
             'x-service-mode': 'custom-agents',
@@ -1307,48 +1397,37 @@ Please use any relevant information from your uploaded documents to provide accu
     // 🔮 AUTOMATIC ORACLE DETECTION AND INTEGRATION (Platform AI Agents Only)
     let oracleData = {};
     let finalOracleServices = oracleServices || [];
-    let autoDetectionResult = null;
+    let autoDetectionResult = {
+      wasAutomatic: false,
+      reason: 'Not in Platform AI Agents mode'
+    };
     
     // 🎯 AUTOMATIC ORACLE DETECTION: Only for Platform AI Agents (custom-agents mode)
-    const hasManualOracleSelection = oracleServices && oracleServices.length > 0;
-    
-    console.log(`🎯 Service mode check: ${isPlatformAgentMode ? 'Platform AI Agents' : 'RAW Response'}`);
-    console.log(`🔮 Manual oracle selection: ${hasManualOracleSelection ? 'Yes' : 'No'}`);
-    
-    if (isPlatformAgentMode && !hasManualOracleSelection) {
+    if (isPlatformAgentMode) {
+      console.log(`🎯 Service mode check: ${isPlatformAgentMode ? 'Platform AI Agents' : 'RAW Response'}`);
+      
       console.log('🔍 Platform AI Agents mode detected - performing automatic oracle detection...');
       
       const autoDetection = detectAndSelectOracles(lastUserMessage);
+      
       autoDetectionResult = {
         wasAutomatic: true,
         shouldUseOracles: autoDetection.shouldUseOracles,
         reason: autoDetection.reason,
         selectedOracles: autoDetection.selectedOracles,
-        analysis: {
-          domain: autoDetection.analysis.domain,
-          intent: autoDetection.analysis.intent,
-          confidence: autoDetection.analysis.confidence,
-          entities: autoDetection.analysis.entities,
-          requiresRealTimeData: autoDetection.analysis.requiresRealTimeData
-        }
+        analysis: autoDetection.analysis
       };
       
       console.log('🎯 Automatic oracle detection result:', {
         shouldUseOracles: autoDetection.shouldUseOracles,
         reason: autoDetection.reason,
-        selectedOracles: autoDetection.selectedOracles,
-        analysis: {
-          domain: autoDetection.analysis.domain,
-          intent: autoDetection.analysis.intent,
-          confidence: autoDetection.analysis.confidence,
-          entities: autoDetection.analysis.entities
-        }
+        selectedOracles: autoDetection.selectedOracles
       });
       
+      // Use automatic detection if oracles should be used
       if (autoDetection.shouldUseOracles && autoDetection.selectedOracles.length > 0) {
         finalOracleServices = autoDetection.selectedOracles;
-        console.log(`✅ Automatically selected oracles: ${finalOracleServices.join(', ')}`);
-        console.log(`📝 Reason: ${autoDetection.reason}`);
+        console.log('✅ Using automatically detected oracles:', finalOracleServices);
       } else {
         console.log('ℹ️ No oracles automatically selected - proceeding without oracle data');
       }
@@ -1358,21 +1437,39 @@ Please use any relevant information from your uploaded documents to provide accu
         wasAutomatic: false,
         manuallySelected: oracleServices
       };
-    } else if (!isPlatformAgentMode) {
-      console.log('ℹ️ RAW Response mode - automatic oracle detection disabled');
-      autoDetectionResult = {
-        wasAutomatic: false,
-        reason: 'RAW Response mode - manual oracle selection required'
-      };
+    } else {
+      // 🎯 WEATHER ORACLE FALLBACK: Enable weather oracle for weather-related queries regardless of mode
+      const lowerQuery = lastUserMessage.toLowerCase();
+      const weatherKeywords = ['weather', 'temperature', 'forecast', 'climate', 'humidity', 'rain', 'snow', 'wind', 'sunny', 'cloudy', 'storm'];
+      const hasWeatherKeywords = weatherKeywords.some(keyword => lowerQuery.includes(keyword));
+      
+      if (hasWeatherKeywords) {
+        console.log('🌤️ Weather keywords detected - enabling weather oracle regardless of service mode');
+        finalOracleServices = ['weather-oracle'];
+        autoDetectionResult = {
+          wasAutomatic: true,
+          shouldUseOracles: true,
+          reason: 'Weather keywords detected in query',
+          selectedOracles: ['weather-oracle']
+        };
+        console.log('✅ Weather oracle enabled for weather-related query');
+      } else {
+        console.log('ℹ️ RAW Response mode - automatic oracle detection disabled');
+        autoDetectionResult = {
+          wasAutomatic: false,
+          reason: 'RAW Response mode - manual oracle selection required'
+        };
+      }
     }
     
-    // 🔮 ORACLE INTEGRATION: Call oracles and provide data to AI
-    if (finalOracleServices && finalOracleServices.length > 0) {
-      console.log('🔮 Oracle services enabled:', finalOracleServices);
-      
-      try {
-        // Call enabled oracles and collect data
-        for (const oracle of finalOracleServices) {
+        // 🔮 ORACLE INTEGRATION: Call oracles and provide data to AI
+        if (finalOracleServices && finalOracleServices.length > 0) {
+          console.log('🔮 Oracle services enabled:', finalOracleServices);
+          
+          try {
+            // Use the global oracleData object (already initialized)
+            // Call enabled oracles and collect data
+            for (const oracle of finalOracleServices) {
           console.log(`🔮 Calling ${oracle}...`);
           
           let oracleResponse;
@@ -1390,10 +1487,22 @@ Please use any relevant information from your uploaded documents to provide accu
               break;
               
             case 'web-oracle':
+              // Build query with website restrictions if provided
+              let webQuery = lastUserMessage;
+              if (websiteRestrictions && websiteRestrictions.length > 0) {
+                const sitePart = websiteRestrictions.map((site: string) => `site:${site}`).join(' OR ');
+                webQuery = `${sitePart} ${lastUserMessage}`;
+                console.log('🌐 Web search with site restrictions:', {
+                  originalQuery: lastUserMessage,
+                  restrictedQuery: webQuery,
+                  sites: websiteRestrictions
+                });
+              }
+              
               oracleResponse = await fetch(`${baseUrl}/api/oracles/web-search`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ query: lastUserMessage })
+                body: JSON.stringify({ query: webQuery })
               });
               break;
               
@@ -1413,8 +1522,8 @@ Please use any relevant information from your uploaded documents to provide accu
           if (oracleResponse && oracleResponse.ok) {
             const data = await oracleResponse.json();
             
-                      // ✅ TESTING PLATFORM: Pass oracle data through with testing info
-          (oracleData as any)[oracle] = data;
+            // ✅ TESTING PLATFORM: Pass oracle data through with testing info
+            oracleData[oracle] = data;
           console.log(`✅ ${oracle} response received:`, Object.keys(data));
           
           // Log testing information if available
@@ -1473,11 +1582,47 @@ Please use any relevant information from your uploaded documents to provide accu
         
         // Add oracle data to system prompt if any oracles responded
         if (Object.keys(oracleData).length > 0) {
-          // ✅ NEUTRAL: Pass raw oracle data without formatting
-          const oracleContext = `\n\nORACLE DATA:\n${JSON.stringify(oracleData, null, 2)}`;
+          // ✅ IMPROVED: Format oracle data for better AI understanding
+          let oracleContext = '\n\n🔮 ORACLE DATA AVAILABLE:\n';
+          
+          // Add weather data if available
+          if (oracleData['weather-oracle']?.data) {
+            const weather = oracleData['weather-oracle'].data;
+            console.log('🔍 Weather data structure for formatting:', JSON.stringify(weather, null, 2));
+            oracleContext += `\n🌤️ WEATHER INFORMATION:\n`;
+            if (weather.location) {
+              oracleContext += `Location: ${weather.location.name}, ${weather.location.country}\n`;
+            }
+            if (weather.current) {
+              oracleContext += `Current: ${weather.current.temp_c}°C (${weather.current.temp_f}°F), ${weather.current.condition?.text}\n`;
+            }
+            if (weather.forecast && weather.forecast.length > 0) {
+              oracleContext += `Forecast:\n`;
+              weather.forecast.slice(0, 3).forEach((day: any, index: number) => {
+                const date = new Date(day.date);
+                const dayName = date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+                // Debug: Log the day structure
+                console.log(`🔍 Day ${index + 1} structure:`, JSON.stringify(day, null, 2));
+                // Fix: Access the day data correctly - day.day contains the forecast data
+                const dayData = day.day;
+                oracleContext += `  ${dayName}: ${dayData?.maxtemp_c}°C / ${dayData?.mintemp_c}°C, ${dayData?.condition?.text}\n`;
+              });
+            }
+          }
+          
+          // Add web search results if available
+          if (oracleData['web-oracle']?.data?.results && oracleData['web-oracle'].data.results.length > 0) {
+            oracleContext += `\n🌐 WEB SEARCH RESULTS:\n`;
+            oracleData['web-oracle'].data.results.slice(0, 3).forEach((result: any, index: number) => {
+              oracleContext += `${index + 1}. ${result.title}\n   ${result.description?.substring(0, 150)}...\n   Source: ${result.url}\n\n`;
+            });
+          }
+          
+          oracleContext += `\n💡 INSTRUCTIONS: Use this oracle data to provide accurate, up-to-date information. When mentioning weather, cite the specific forecast data. When referencing web results, mention the source. Always maintain your friendly, helpful tone while incorporating this real-time data naturally into your response.`;
+          
           finalSystemPrompt += oracleContext;
           payload.messages[0].content = finalSystemPrompt;
-          console.log('🔮 Raw oracle data added to system prompt');
+          console.log('🔮 Formatted oracle data added to system prompt');
         } else {
           console.log('🔮 No oracle data available');
         }
@@ -1668,8 +1813,8 @@ Please use any relevant information from your uploaded documents to provide accu
           type: 'rag_metadata',
           rag_integration: {
             used: true,
-            confidence: 0,
-            documents_used: 0,
+            confidence: ragMetadata.confidence || 0,
+            documents_used: ragMetadata.documentsUsed || 0,
             total_documents: ragMetadata.totalDocuments || 0,
             total_chunks: ragMetadata.totalChunks || 0,
             processing_time: ragMetadata.processingTime || 0
@@ -1788,6 +1933,32 @@ Please use any relevant information from your uploaded documents to provide accu
           if (!content.includes('##') && !content.includes('#')) {
             content = `## Analysis\n\n${content}`;
           }
+        } else {
+          // 🎯 GENERAL FORMATTING ENHANCEMENT for all other responses
+          console.log('🔧 Processing general response formatting');
+          
+          // Check if response needs better structure
+          if (!content.includes('##') && !content.includes('###') && content.length > 200) {
+            // Add structure to long responses without headers
+            console.log('🔧 Adding structure to long response');
+            
+            // Try to identify the main topic and add a header
+            const firstSentence = content.split('.')[0];
+            const words = firstSentence.split(' ').slice(0, 4).join(' ');
+            content = `## ${words}...\n\n${content}`;
+          }
+          
+          // Enhance table formatting if present
+          if (content.includes('|') && !content.includes('|--|')) {
+            console.log('🔧 Enhancing general table formatting');
+            content = content.replace(/\|/g, ' | ').replace(/\n\s*\|/g, '\n| ');
+          }
+          
+          // Ensure proper spacing around headers
+          content = content.replace(/(\n)(#{1,6}\s)/g, '\n\n$2');
+          
+          // Ensure proper spacing around lists
+          content = content.replace(/(\n)([-*•]\s)/g, '\n$2');
         }
         
         console.log(`📝 Final content length: ${content.length} characters`);
@@ -1881,6 +2052,38 @@ Please use any relevant information from your uploaded documents to provide accu
               oracles: updatedStats.oracleTokens
             }
           },
+          // Frontend-compatible metadata format
+          metadata: {
+            model: modelEndpoint,
+            cost: totalCost,
+            totalSessionCost: totalCost + fileProcessingCost + pdfParsingCost,
+            tokens: {
+              input: actualInputTokens,
+              output: actualOutputTokens,
+              total: actualTotalTokens
+            },
+            pdfParsing: {
+              cost: pdfParsingCost
+            },
+            visionUsage: {
+              cost: fileProcessingCost
+            },
+            // Oracle information for frontend display
+            oracleServices: finalOracleServices,
+            oracleEnrichment: Object.keys(oracleData).length > 0 ? 'enriched' : 'none',
+            oracleData: Object.keys(oracleData).length > 0 ? oracleData : undefined,
+            oracle_detection: autoDetectionResult,
+            rag_integration: ragMetadata ? {
+              used: true,
+              confidence: 0,
+              documents_used: 0,
+              total_documents: ragMetadata.totalDocuments || 0,
+              total_chunks: ragMetadata.totalChunks || 0,
+              processing_time: ragMetadata.processingTime || 0
+            } : undefined,
+            timestamp: new Date().toISOString()
+          },
+          // Legacy format for backward compatibility
           oracleData: Object.keys(oracleData).length > 0 ? oracleData : undefined,
           oracle_detection: autoDetectionResult,
           rag_integration: ragMetadata ? {

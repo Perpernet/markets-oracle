@@ -81,6 +81,7 @@ import FileTransparencyDisplay from './FileTransparencyDisplay';
 import { DocumentSessionHandler } from './DocumentSessionHandler';
 import KnowledgeBaseUpload from './KnowledgeBaseUpload';
 import KnowledgeBaseDocuments from './KnowledgeBaseDocuments';
+import WebsiteRestrictionSelector from './WebsiteRestrictionSelector';
 
 // Custom Dark Mode SVG Icon
 const DarkModeIcon: React.FC<{ className?: string }> = ({ className = "w-4 h-4" }) => (
@@ -584,6 +585,9 @@ const ChatInterface: React.FC = () => {
   // Service Mode State - Core platform functionality
   const [savedAgents, setSavedAgents] = useState<Array<{id: string; name: string; prompt: string}>>([]);
   
+  // Website restriction state for Platform AI Agents
+  const [selectedSites, setSelectedSites] = useState<string[]>([]);
+  
   // Real-time metrics
   const [currentCost, setCurrentCost] = useState(0);
   const [requestCount, setRequestCount] = useState(0);
@@ -853,6 +857,12 @@ const ChatInterface: React.FC = () => {
       
       // Add service mode for backend processing  
       options.serviceMode = serviceMode;
+
+      // Add website restrictions for Platform AI Agents
+      if (serviceMode === 'custom-agents' && selectedSites.length > 0) {
+        options.websiteRestrictions = selectedSites;
+        console.log('🌐 Website restrictions being sent:', selectedSites);
+      }
 
       console.log('🔍 Final options being sent to sendMessage:', options);
 
@@ -1372,6 +1382,15 @@ const ChatInterface: React.FC = () => {
                     <KnowledgeBaseDocuments userId="demo-user" />
                   </div>
                 </div>
+              </div>
+
+              {/* Website Restrictions */}
+              <div>
+                <WebsiteRestrictionSelector
+                  selectedSites={selectedSites}
+                  onSitesChange={setSelectedSites}
+                  disabled={isLoading}
+                />
               </div>
             </>
           )}

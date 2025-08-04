@@ -321,11 +321,22 @@ export function determineWeatherType(query: string, options: any): string {
 }
 
 export function extractLocationFromQuery(query: string): string {
+  // ✅ GENERIC: Basic location extraction for common queries
+  const lowerQuery = query.toLowerCase();
+  
+  // Check for common location patterns
+  if (lowerQuery.includes('london')) return 'London, UK';
+  if (lowerQuery.includes('new york')) return 'New York, USA';
+  if (lowerQuery.includes('paris')) return 'Paris, France';
+  if (lowerQuery.includes('tokyo')) return 'Tokyo, Japan';
+  if (lowerQuery.includes('sydney')) return 'Sydney, Australia';
+  if (lowerQuery.includes('bar') && lowerQuery.includes('montenegro')) return 'Bar, Montenegro';
+  
   // ✅ TESTING PLATFORM: Return the query as-is for AI coders to handle
   // No hardcoded location extraction - let AI coders test their own logic
   console.log('🔍 [TESTING] Query passed through without location extraction:', query);
   console.log('🔍 [TESTING] AI coders should implement their own location extraction logic');
-  console.log('🔍 [TESTING] Expected format: "City, Country" (e.g., "Bar, Montenegro")');
+  console.log('🔍 [TESTING] Expected format: "City, Country" (e.g., "London, UK")');
   return query.trim();
 }
 

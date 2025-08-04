@@ -368,7 +368,9 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
         serviceMode: options.serviceMode || 'models-only',
         systemPrompt: options.systemPrompt || undefined,
         // Add advanced settings
-        temperature: options.temperature || 0.3
+        temperature: options.temperature || 0.3,
+        // Add website restrictions for Platform AI Agents
+        websiteRestrictions: options.websiteRestrictions || undefined
       };
       
       const payloadSize = JSON.stringify(payload).length;
@@ -576,8 +578,8 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
               
               const finalMetadata = { 
                 ...msg.metadata, 
-                oracleEnrichment: (options.oracleServices || []).length > 0 ? 'enriched' : 'none',
-                oracleServices: options.oracleServices || [],
+                oracleEnrichment: (options.oracleServices || []).length > 0 || (responseData?.oracle_detection?.selectedOracles || []).length > 0 ? 'enriched' : 'none',
+                oracleServices: responseData?.oracle_detection?.selectedOracles || options.oracleServices || [],
                 fileTransparency: fileTransparency.length > 0 ? fileTransparency : undefined,
                 oracleData: responseData?.oracleData || undefined,
                 // Store real cost and token data
