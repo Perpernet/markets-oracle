@@ -3,8 +3,8 @@
 
 import { NextApiRequest, NextApiResponse } from 'next';
 
-// Simple in-memory storage for documents (temporary until unified storage is fixed)
-const documentStorage = new Map<string, any[]>();
+// Use shared document storage
+import { getDocumentsForUser } from '../../../utils/persistentDocumentStorage';
 
 export default async function handler(
   req: NextApiRequest,
@@ -38,8 +38,8 @@ export default async function handler(
 
     console.log(`📋 Getting documents for user: ${userId}`);
 
-    // Get documents from simple storage
-    const userDocuments = documentStorage.get(userId) || [];
+    // Get documents from shared storage
+    const userDocuments = getDocumentsForUser(userId);
     
     console.log(`✅ Found ${userDocuments.length} documents for user: ${userId}`);
 
@@ -64,13 +64,7 @@ export default async function handler(
 
 // Export function to add documents to storage (called by upload API)
 export function addDocumentToStorage(userId: string, document: any) {
-  if (!documentStorage.has(userId)) {
-    documentStorage.set(userId, []);
-  }
-  
-  const userDocs = documentStorage.get(userId)!;
-  userDocs.push(document);
-  
-  console.log(`📚 Added document to storage for user ${userId}: ${document.name}`);
-  console.log(`📚 Total documents for user ${userId}: ${userDocs.length}`);
+  // Use the persistent storage function
+  const { addDocumentToStorage: addToPersistentStorage } = require('../../../utils/persistentDocumentStorage');
+  addToPersistentStorage(userId, document);
 } 

@@ -4,32 +4,17 @@ export const models = [
   {
     id: "meta-llama/Llama-3.3-70B-Instruct",
     name: "🦙 Llama 3.3 70B",
-    description: "Meta's latest Llama 3.3 model with advanced instruction following",
+    description: "Meta's latest Llama 3.3 model with advanced instruction following - PRIMARY MODEL",
     maxTokens: 4000,
-    contextWindow: 32000,
-    systemInstruction: "You are Llama 3.3 70B, an advanced AI assistant.",
+    contextWindow: 128000,
+    systemInstruction: "You are Llama 3.3 70B, an advanced AI assistant with excellent instruction following capabilities.",
     category: "LARGE",
-    tags: ["llama", "advanced", "instruction"],
-    capabilities: ["Advanced reasoning", "Task completion", "Information synthesis"],
+    tags: ["llama", "advanced", "instruction", "primary"],
+    capabilities: ["Advanced reasoning", "Task completion", "Information synthesis", "Instruction following"],
     specialties: ["general-purpose", "reasoning", "instruction-following"],
     defaults: { temperature: 0.4, topP: 0.9 },
     provider: 'meta-llama',
-    cost: { input: 0.000078, output: 0.000195 }
-  },
-  {
-    id: "Qwen/Qwen3-235B-A22B-Thinking-2507",
-    name: "🧠 Qwen3 235B Thinking",
-    description: "Latest Qwen model with thinking capabilities and advanced reasoning",
-    maxTokens: 4000,
-    contextWindow: 32000,
-    systemInstruction: "You are Qwen3 235B Thinking, an advanced AI assistant with thinking capabilities.",
-    category: "LARGE",
-    tags: ["qwen", "thinking", "advanced"],
-    capabilities: ["Advanced reasoning", "Thinking processes", "Complex analysis"],
-    specialties: ["reasoning", "thinking", "analysis"],
-    defaults: { temperature: 0.3, topP: 0.9 },
-    provider: 'Qwen',
-    cost: { input: 0.000936, output: 0.000936 }
+    cost: { input: 0.00088, output: 0.00088 }
   },
   {
     id: "meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8",
@@ -45,6 +30,21 @@ export const models = [
     defaults: { temperature: 0.4, topP: 0.9 },
     provider: 'meta-llama',
     cost: { input: 0.0008, output: 0.0016 }
+  },
+  {
+    id: "Qwen/Qwen3-235B-A22B-Thinking-2507",
+    name: "🧠 Qwen3 235B Thinking",
+    description: "Latest Qwen model with thinking capabilities and advanced reasoning",
+    maxTokens: 4000,
+    contextWindow: 32000,
+    systemInstruction: "You are Qwen3 235B Thinking, an advanced AI assistant with thinking capabilities.",
+    category: "LARGE",
+    tags: ["qwen", "thinking", "advanced"],
+    capabilities: ["Advanced reasoning", "Thinking processes", "Complex analysis"],
+    specialties: ["reasoning", "thinking", "analysis"],
+    defaults: { temperature: 0.3, topP: 0.9 },
+    provider: 'Qwen',
+    cost: { input: 0.000936, output: 0.000936 }
   },
   {
     id: "meta-llama/Llama-3.2-90B-Vision-Instruct",

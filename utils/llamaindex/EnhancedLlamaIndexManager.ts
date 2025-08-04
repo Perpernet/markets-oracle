@@ -219,6 +219,13 @@ export class EnhancedLlamaIndexManager {
     try {
       // Use Oraicle embedding service
       const embedding = await oraicleEmbeddingService.generateEmbedding(text);
+      
+      // Handle null case from embedding service
+      if (embedding === null) {
+        console.warn('⚠️ Embedding service returned null, using fallback');
+        return this.generateMockEmbedding(text);
+      }
+      
       return embedding;
     } catch (error) {
       console.error('❌ Embedding generation failed:', error);

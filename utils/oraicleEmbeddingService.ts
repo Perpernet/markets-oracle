@@ -1,39 +1,69 @@
 // 🧠 Oraicle Embedding Service
-// Platform AI Agents - Custom embedding generation using Oraicle API
+// Platform AI Agents - Vector embeddings for semantic search
 
-export interface OraicleEmbeddingResult {
-  embedding: number[];
+import axios from 'axios';
+
+/**
+ * Oraicle Embedding Configuration
+ */
+const EMBEDDING_CONFIG = {
+  // API settings
+  baseUrl: 'https://api.oraicle.me/v1',
+  endpoint: '/embeddings',
+  
+  // Model settings
+  model: 'text-embedding-ada-002',
+  dimensions: 1536,
+  
+  // Performance settings
+  timeout: 10000, // 10 seconds
+  maxRetries: 3,
+  retryDelay: 1000,
+  
+  // Batch settings
+  maxBatchSize: 10,
+  batchDelay: 100
+};
+
+/**
+ * Embedding Request
+ */
+interface EmbeddingRequest {
+  input: string | string[];
   model: string;
-  usage: {
-    promptTokens: number;
-    totalTokens: number;
-  };
-  cost: number;
 }
 
-export interface OraicleEmbeddingConfig {
+/**
+ * Embedding Response
+ */
+interface EmbeddingResponse {
+  object: string;
+  data: Array<{
+    object: string;
+    embedding: number[];
+    index: number;
+  }>;
   model: string;
-  dimensions: number;
-  maxRetries: number;
-  timeout: number;
+  usage: {
+    prompt_tokens: number;
+    total_tokens: number;
+  };
 }
 
 /**
  * Oraicle Embedding Service
- * Uses Oraicle API to generate embeddings through chat completion
+ * Professional vector embeddings for semantic search
  */
 export class OraicleEmbeddingService {
   private static instance: OraicleEmbeddingService;
-  private config: OraicleEmbeddingConfig;
-  private cache: Map<string, OraicleEmbeddingResult> = new Map();
+  private apiKey: string;
+  private requestQueue: Array<() => Promise<void>> = [];
+  private isProcessing: boolean = false;
 
   private constructor() {
-    this.config = {
-      model: 'meta-llama/Llama-3.1-8B-Instruct', // Use a small, fast model for embeddings
-      dimensions: 1536, // Standard embedding dimensions
-      maxRetries: 3,
-      timeout: 30000
-    };
+    this.apiKey = process.env.ORACLE_API_KEY || '';
+    console.log('🧠 Oraicle Embedding Service initialized');
+    this.startQueueProcessor();
   }
 
   static getInstance(): OraicleEmbeddingService {
@@ -44,202 +74,220 @@ export class OraicleEmbeddingService {
   }
 
   /**
-   * Generate embedding for text using Oraicle API
+   * Generate embedding for a single text
    */
-  async generateEmbedding(text: string): Promise<OraicleEmbeddingResult> {
-    const cacheKey = this.generateCacheKey(text);
-    
-    // Check cache first
-    if (this.cache.has(cacheKey)) {
-      console.log('📋 Using cached embedding');
-      return this.cache.get(cacheKey)!;
+  async generateEmbedding(text: string): Promise<number[] | null> {
+    if (!text || text.trim().length === 0) {
+      return null;
     }
 
     try {
-      console.log(`🧠 Generating Oraicle embedding for: ${text.substring(0, 100)}...`);
+      console.log(`🧠 Generating embedding for text (${text.length} chars)`);
       
-      // Use Oraicle chat completion to generate embedding-like representation
-      const embedding = await this.generateEmbeddingViaChat(text);
+      const response = await this.makeEmbeddingRequest([text]);
       
-      const result: OraicleEmbeddingResult = {
-        embedding,
-        model: this.config.model,
-        usage: {
-          promptTokens: Math.ceil(text.length / 4),
-          totalTokens: Math.ceil(text.length / 4)
-        },
-        cost: this.calculateCost(Math.ceil(text.length / 4))
-      };
-
-      // Cache the result
-      this.cache.set(cacheKey, result);
+      if (response && response.data && response.data.length > 0) {
+        const embedding = response.data[0].embedding;
+        console.log(`✅ Embedding generated: ${embedding.length} dimensions`);
+        return embedding;
+      }
       
-      console.log(`✅ Oraicle embedding generated: ${embedding.length} dimensions`);
-      return result;
-
+      return null;
+      
     } catch (error) {
-      console.error('❌ Failed to generate Oraicle embedding:', error);
-      throw new Error(`Oraicle embedding generation failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      console.error('❌ Error generating embedding:', error);
+      return null;
     }
   }
 
   /**
-   * Generate embedding using Oraicle chat completion API
+   * Generate embeddings for multiple texts (batch processing)
    */
-  private async generateEmbeddingViaChat(text: string): Promise<number[]> {
-    const prompt = `Generate a numerical representation (embedding) for the following text. 
-    Return ONLY a JSON array of ${this.config.dimensions} floating-point numbers between -1 and 1.
-    Do not include any explanation or additional text.
-    
-    Text: "${text}"
-    
-    Response format: [0.123, -0.456, 0.789, ...]`;
-
-    try {
-      const response = await fetch('https://api.oraicle.me/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: this.config.model,
-          messages: [
-            {
-              role: 'system',
-              content: 'You are an embedding generation service. You must return ONLY a JSON array of numbers.'
-            },
-            {
-              role: 'user',
-              content: prompt
-            }
-          ],
-          temperature: 0.1, // Low temperature for consistent embeddings
-          max_tokens: 2000,
-          stream: false
-        }),
-        signal: AbortSignal.timeout(this.config.timeout)
-      });
-
-      if (!response.ok) {
-        throw new Error(`Oraicle API error: ${response.status} ${response.statusText}`);
-      }
-
-      const data = await response.json();
-      const content = data.choices[0]?.message?.content;
-
-      if (!content) {
-        throw new Error('No content received from Oraicle API');
-      }
-
-      // Parse the JSON array from the response
-      const embedding = this.parseEmbeddingFromResponse(content);
-      
-      return embedding;
-
-    } catch (error) {
-      console.error('❌ Oraicle chat API error:', error);
-      // Fallback to mock embedding
-      return this.generateMockEmbedding(text);
+  async generateEmbeddings(texts: string[]): Promise<(number[] | null)[]> {
+    if (!texts || texts.length === 0) {
+      return [];
     }
-  }
 
-  /**
-   * Parse embedding array from chat response
-   */
-  private parseEmbeddingFromResponse(content: string): number[] {
     try {
-      // Try to extract JSON array from the response
-      const jsonMatch = content.match(/\[[\d\-\.,\s]+\]/);
-      if (jsonMatch) {
-        const embedding = JSON.parse(jsonMatch[0]);
-        if (Array.isArray(embedding) && embedding.length === this.config.dimensions) {
-          return embedding;
+      console.log(`🧠 Generating embeddings for ${texts.length} texts`);
+      
+      const results: (number[] | null)[] = [];
+      
+      // Process in batches
+      for (let i = 0; i < texts.length; i += EMBEDDING_CONFIG.maxBatchSize) {
+        const batch = texts.slice(i, i + EMBEDDING_CONFIG.maxBatchSize);
+        
+        const response = await this.makeEmbeddingRequest(batch);
+        
+        if (response && response.data) {
+          for (let j = 0; j < batch.length; j++) {
+            const embeddingData = response.data.find(d => d.index === j);
+            results.push(embeddingData ? embeddingData.embedding : null);
+          }
+        } else {
+          // Fill with nulls if request failed
+          results.push(...new Array(batch.length).fill(null));
+        }
+        
+        // Add delay between batches
+        if (i + EMBEDDING_CONFIG.maxBatchSize < texts.length) {
+          await this.delay(EMBEDDING_CONFIG.batchDelay);
         }
       }
-
-      // If parsing fails, generate mock embedding
-      console.log('⚠️ Failed to parse embedding from response, using mock');
-      return this.generateMockEmbedding(content);
-
+      
+      console.log(`✅ Generated ${results.filter(r => r !== null).length}/${texts.length} embeddings`);
+      return results;
+      
     } catch (error) {
-      console.error('❌ Failed to parse embedding:', error);
-      return this.generateMockEmbedding(content);
+      console.error('❌ Error generating embeddings:', error);
+      return new Array(texts.length).fill(null);
     }
   }
 
   /**
-   * Generate mock embedding as fallback
+   * Make embedding request to Oraicle API
    */
-  private generateMockEmbedding(text: string): number[] {
-    console.log('🔄 Generating mock embedding as fallback');
-    
-    const embedding: number[] = [];
-    for (let i = 0; i < this.config.dimensions; i++) {
-      // Generate pseudo-random embedding based on text content
-      const hash = this.simpleHash(text + i.toString());
-      embedding.push((hash % 2000 - 1000) / 1000); // Normalize to [-1, 1]
-    }
-    
-    return embedding;
-  }
-
-  /**
-   * Calculate cost for embedding generation
-   */
-  private calculateCost(tokens: number): number {
-    // Use Oraicle pricing for the model
-    const pricing = {
-      'meta-llama/Llama-3.1-8B-Instruct': { input: 0.00006, output: 0.00006 }
+  private async makeEmbeddingRequest(texts: string[]): Promise<EmbeddingResponse | null> {
+    const request: EmbeddingRequest = {
+      input: texts.length === 1 ? texts[0] : texts,
+      model: EMBEDDING_CONFIG.model
     };
-    
-    const modelPricing = pricing[this.config.model as keyof typeof pricing] || pricing['meta-llama/Llama-3.1-8B-Instruct'];
-    return (tokens / 1000) * modelPricing.input;
-  }
 
-  /**
-   * Generate cache key for text
-   */
-  private generateCacheKey(text: string): string {
-    return this.simpleHash(text).toString();
-  }
+    for (let attempt = 1; attempt <= EMBEDDING_CONFIG.maxRetries; attempt++) {
+      try {
+        console.log(`🧠 Making embedding request (attempt ${attempt}/${EMBEDDING_CONFIG.maxRetries})`);
+        
+        const response = await axios.post<EmbeddingResponse>(
+          `${EMBEDDING_CONFIG.baseUrl}${EMBEDDING_CONFIG.endpoint}`,
+          request,
+          {
+            headers: {
+              'Authorization': `Bearer ${this.apiKey}`,
+              'Content-Type': 'application/json'
+            },
+            timeout: EMBEDDING_CONFIG.timeout
+          }
+        );
 
-  /**
-   * Simple hash function for cache keys
-   */
-  private simpleHash(str: string): number {
-    let hash = 0;
-    for (let i = 0; i < str.length; i++) {
-      const char = str.charCodeAt(i);
-      hash = ((hash << 5) - hash) + char;
-      hash = hash & hash; // Convert to 32-bit integer
+        if (response.status === 200 && response.data) {
+          console.log(`✅ Embedding request successful: ${response.data.data.length} embeddings`);
+          return response.data;
+        }
+        
+        console.warn(`⚠️ Embedding request failed with status ${response.status}`);
+        
+      } catch (error: any) {
+        console.error(`❌ Embedding request attempt ${attempt} failed:`, error.message);
+        
+        if (attempt < EMBEDDING_CONFIG.maxRetries) {
+          console.log(`🔄 Retrying in ${EMBEDDING_CONFIG.retryDelay}ms...`);
+          await this.delay(EMBEDDING_CONFIG.retryDelay);
+        }
+      }
     }
-    return Math.abs(hash);
+
+    console.error('❌ All embedding request attempts failed');
+    return null;
   }
 
   /**
-   * Clear embedding cache
+   * Queue embedding request for processing
    */
-  clearCache(): void {
-    this.cache.clear();
-    console.log('🗑️ Embedding cache cleared');
+  async queueEmbeddingRequest(text: string): Promise<number[] | null> {
+    return new Promise((resolve) => {
+      this.requestQueue.push(async () => {
+        const result = await this.generateEmbedding(text);
+        resolve(result);
+      });
+    });
   }
 
   /**
-   * Get cache statistics
+   * Start queue processor for background processing
    */
-  getCacheStats(): { size: number; hitRate: number } {
+  private startQueueProcessor(): void {
+    setInterval(async () => {
+      if (this.isProcessing || this.requestQueue.length === 0) {
+        return;
+      }
+
+      this.isProcessing = true;
+      
+      try {
+        const request = this.requestQueue.shift();
+        if (request) {
+          await request();
+        }
+      } catch (error) {
+        console.error('❌ Error processing queued embedding request:', error);
+      } finally {
+        this.isProcessing = false;
+      }
+    }, 100); // Process every 100ms
+  }
+
+  /**
+   * Utility function for delays
+   */
+  private delay(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  /**
+   * Get service statistics
+   */
+  getStats(): {
+    queueSize: number;
+    isProcessing: boolean;
+    apiKeyConfigured: boolean;
+  } {
     return {
-      size: this.cache.size,
-      hitRate: 0 // Would need to track hits/misses for accurate rate
+      queueSize: this.requestQueue.length,
+      isProcessing: this.isProcessing,
+      apiKeyConfigured: !!this.apiKey
     };
   }
 
   /**
-   * Update configuration
+   * Test the embedding service
    */
-  updateConfig(config: Partial<OraicleEmbeddingConfig>): void {
-    this.config = { ...this.config, ...config };
-    console.log('⚙️ Oraicle embedding config updated');
+  async testService(): Promise<{
+    success: boolean;
+    embeddingLength: number;
+    responseTime: number;
+    error?: string;
+  }> {
+    const startTime = Date.now();
+    
+    try {
+      const testText = 'This is a test embedding request for Oraicle API.';
+      const embedding = await this.generateEmbedding(testText);
+      
+      const responseTime = Date.now() - startTime;
+      
+      if (embedding && embedding.length > 0) {
+        return {
+          success: true,
+          embeddingLength: embedding.length,
+          responseTime
+        };
+      } else {
+        return {
+          success: false,
+          embeddingLength: 0,
+          responseTime,
+          error: 'No embedding generated'
+        };
+      }
+      
+    } catch (error: any) {
+      return {
+        success: false,
+        embeddingLength: 0,
+        responseTime: Date.now() - startTime,
+        error: error.message
+      };
+    }
   }
 }
 

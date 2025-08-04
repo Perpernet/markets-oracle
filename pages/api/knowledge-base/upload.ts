@@ -3,8 +3,8 @@
 
 import { NextApiRequest, NextApiResponse } from 'next';
 import { DocumentUploadResponse, DocumentStatus } from '../../../types/knowledgeBase';
-import { addDocumentToStorage } from './documents';
-import { addDocumentToSearchStorage } from './search';
+import { addDocumentToStorage } from '../../../utils/persistentDocumentStorage';
+import { industryStandardLlamaIndexManager } from '../../../utils/llamaindex/IndustryStandardLlamaIndexManager';
 
 // Global error handler for unhandled promise rejections
 process.on('unhandledRejection', (reason, promise) => {
@@ -154,9 +154,28 @@ async function handleFileUpload(
       content: content // Include actual content for search
     };
 
-    // Add to both storage systems
-    addDocumentToStorage(userId, document);
-    addDocumentToSearchStorage(userId, document);
+          // Add to shared storage
+      addDocumentToStorage(userId, document);
+      
+      // Process with LlamaIndex for semantic search (async, non-blocking)
+      try {
+        console.log('🧠 Processing document with LlamaIndex for semantic search...');
+        const llamaIndexResult = await industryStandardLlamaIndexManager.processDocument(
+          content,
+          userId,
+          documentId,
+          file.name
+        );
+        
+        if (llamaIndexResult.success) {
+          console.log(`✅ LlamaIndex processing completed: ${llamaIndexResult.chunks} chunks, ${llamaIndexResult.embeddings} embeddings`);
+        } else {
+          console.log('⚠️ LlamaIndex processing failed, will use keyword search fallback');
+        }
+      } catch (error) {
+        console.error('❌ LlamaIndex processing error:', error);
+        // Continue without LlamaIndex - keyword search will work as fallback
+      }
 
     const processingTime = Date.now() - startTime;
 

@@ -2,7 +2,7 @@
 // Platform AI Agents - Document Management Interface
 
 import React, { useState, useEffect } from 'react';
-import { FileText, Trash2, Search, Eye, Download, AlertCircle, CheckCircle, Loader2 } from 'lucide-react';
+import { FileText, Trash2, Search, Eye, Download, AlertCircle, CheckCircle, Loader2, Trash } from 'lucide-react';
 import { KnowledgeBaseDocument, KnowledgeBaseStats } from '../types/knowledgeBase';
 
 interface KnowledgeBaseDocumentsProps {
@@ -27,6 +27,7 @@ export default function KnowledgeBaseDocuments({
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [selectedDocuments, setSelectedDocuments] = useState<string[]>([]);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   /**
    * Load documents from API
@@ -106,26 +107,84 @@ export default function KnowledgeBaseDocuments({
     try {
       console.log('🗑️ Deleting documents:', selectedDocuments);
       
-      // For now, just remove from local state since we're using in-memory storage
-      setDocuments(prev => prev.filter(doc => !selectedDocuments.includes(doc.id)));
-      setSelectedDocuments([]);
-      
-      // Recalculate stats
-      const remainingDocs = documents.filter(doc => !selectedDocuments.includes(doc.id));
-      const totalSize = remainingDocs.reduce((sum, doc) => sum + (doc.fileSize || 0), 0);
-      const totalChunks = remainingDocs.reduce((sum, doc) => sum + (doc.chunks.length || 0), 0);
-      
-      setStats({
-        totalDocuments: remainingDocs.length,
-        totalChunks,
-        totalSize,
-        storageType: 'memory'
+      // Call the delete API
+      const response = await fetch('/api/knowledge-base/delete', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-service-mode': 'custom-agents',
+          'x-user-id': userId
+        },
+        body: JSON.stringify({
+          documentIds: selectedDocuments
+        })
       });
-      
-      console.log('✅ Documents deleted successfully');
+
+      if (response.ok) {
+        const result = await response.json();
+        console.log('✅ Documents deleted successfully:', result);
+        
+        // Reload documents to get updated state
+        await loadDocuments();
+        setSelectedDocuments([]);
+        setShowDeleteConfirm(false);
+      } else {
+        console.error('❌ Failed to delete documents:', response.status);
+      }
     } catch (error) {
       console.error('Failed to delete documents:', error);
     }
+  };
+
+  /**
+   * Delete all documents
+   */
+  const deleteAllDocuments = async () => {
+    try {
+      console.log('🗑️ Deleting all documents');
+      
+      // Call the delete API
+      const response = await fetch('/api/knowledge-base/delete', {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-service-mode': 'custom-agents',
+          'x-user-id': userId
+        },
+        body: JSON.stringify({
+          deleteAll: true
+        })
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        console.log('✅ All documents deleted successfully:', result);
+        
+        // Reload documents to get updated state
+        await loadDocuments();
+        setSelectedDocuments([]);
+        setShowDeleteConfirm(false);
+      } else {
+        console.error('❌ Failed to delete all documents:', response.status);
+      }
+    } catch (error) {
+      console.error('Failed to delete all documents:', error);
+    }
+  };
+
+  /**
+   * Select all documents
+   */
+  const selectAllDocuments = () => {
+    const allDocumentIds = filteredDocuments.map(doc => doc.id);
+    setSelectedDocuments(allDocumentIds);
+  };
+
+  /**
+   * Deselect all documents
+   */
+  const deselectAllDocuments = () => {
+    setSelectedDocuments([]);
   };
 
   /**
@@ -212,26 +271,69 @@ export default function KnowledgeBaseDocuments({
   return (
     <div className={`space-y-4 ${className}`}>
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
-            Knowledge Base Documents
-          </h3>
-          {stats && (
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              {stats.totalDocuments} documents • {stats.totalChunks} chunks • {formatFileSize(stats.totalSize)}
-            </p>
-          )}
+      <div className="flex flex-col space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold text-gray-900 dark:text-white">
+              Knowledge Base Documents
+            </h3>
+            {stats && (
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {stats.totalDocuments} documents • {stats.totalChunks} chunks • {formatFileSize(stats.totalSize)}
+              </p>
+            )}
+          </div>
         </div>
-        
-        {selectedDocuments.length > 0 && (
-          <button
-            onClick={deleteSelectedDocuments}
-            className="flex items-center px-3 py-1 text-xs text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 rounded-md transition-colors"
-          >
-            <Trash2 className="w-3 h-3 mr-1" />
-            Delete ({selectedDocuments.length})
-          </button>
+
+        {/* Action Buttons - Industry Standard Layout */}
+        {documents.length > 0 && (
+          <div className="flex flex-col space-y-2 bg-gray-50 dark:bg-gray-800/50 rounded-lg p-3 border border-gray-200 dark:border-gray-600">
+            {/* Top Row: Selection Controls */}
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                {/* Select All / Deselect All */}
+                {filteredDocuments.length > 0 && (
+                  <button
+                    onClick={selectedDocuments.length === filteredDocuments.length ? deselectAllDocuments : selectAllDocuments}
+                    className="text-xs text-gray-600 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200 transition-colors"
+                  >
+                    {selectedDocuments.length === filteredDocuments.length ? 'Deselect All' : `Select All (${filteredDocuments.length})`}
+                  </button>
+                )}
+
+                {/* Selection Info - Only show when documents are selected */}
+                {selectedDocuments.length > 0 && (
+                  <span className="text-xs text-gray-500 dark:text-gray-400">
+                    {selectedDocuments.length} of {filteredDocuments.length} selected
+                  </span>
+                )}
+              </div>
+
+              {/* Delete All - Only show when no documents are selected AND there are many documents */}
+              {selectedDocuments.length === 0 && documents.length > 5 && (
+                <button
+                  onClick={() => setShowDeleteConfirm(true)}
+                  className="flex items-center px-2 py-1 text-xs font-medium text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/30 dark:text-red-400 dark:hover:text-red-300 rounded transition-all duration-200 border border-red-200 dark:border-red-800 hover:border-red-300 dark:hover:border-red-700"
+                >
+                  <Trash className="w-3 h-3 mr-1" />
+                  Delete All
+                </button>
+              )}
+            </div>
+
+            {/* Bottom Row: Delete Selected - Only show when documents are selected */}
+            {selectedDocuments.length > 0 && (
+              <div className="flex justify-end pt-2 border-t border-gray-200 dark:border-gray-600">
+                <button
+                  onClick={() => setShowDeleteConfirm(true)}
+                  className="flex items-center px-3 py-1.5 text-xs font-medium text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 dark:bg-red-900/20 dark:hover:bg-red-900/30 dark:text-red-400 dark:hover:text-red-300 rounded-md transition-all duration-200 border border-red-200 dark:border-red-800 hover:border-red-300 dark:hover:border-red-700"
+                >
+                  <Trash2 className="w-3 h-3 mr-1.5" />
+                  {selectedDocuments.length === 1 ? 'Delete Document' : `Delete Selected (${selectedDocuments.length})`}
+                </button>
+              </div>
+            )}
+          </div>
         )}
       </div>
 
@@ -246,6 +348,50 @@ export default function KnowledgeBaseDocuments({
           className="w-full pl-10 pr-4 py-2 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:ring-2 focus:ring-purple-500 focus:border-transparent"
         />
       </div>
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-md w-full mx-4 border border-gray-200 dark:border-gray-600">
+            <div className="flex items-center mb-4">
+              <div className="flex-shrink-0">
+                <AlertCircle className="w-6 h-6 text-red-500" />
+              </div>
+              <div className="ml-3">
+                <h3 className="text-lg font-medium text-gray-900 dark:text-white">
+                  {selectedDocuments.length > 0 ? 'Confirm Document Deletion' : 'Confirm Bulk Deletion'}
+                </h3>
+              </div>
+            </div>
+            
+            <div className="mb-6">
+              <p className="text-sm text-gray-600 dark:text-gray-400">
+                {selectedDocuments.length > 0 
+                  ? selectedDocuments.length === 1
+                    ? 'Are you sure you want to delete this document? This action cannot be undone.'
+                    : `Are you sure you want to delete ${selectedDocuments.length} selected documents? This action cannot be undone.`
+                  : `Are you sure you want to delete all ${documents.length} documents? This action cannot be undone.`
+                }
+              </p>
+            </div>
+            
+            <div className="flex justify-end space-x-3">
+              <button
+                onClick={() => setShowDeleteConfirm(false)}
+                className="px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-md transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={selectedDocuments.length > 0 ? deleteSelectedDocuments : deleteAllDocuments}
+                className="px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-700 rounded-md transition-colors"
+              >
+                {selectedDocuments.length > 0 ? 'Delete' : 'Delete All'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Documents List */}
       {filteredDocuments.length === 0 ? (

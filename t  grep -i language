@@ -1,0 +1,7 @@
+components/KnowledgeBaseDocuments.tsx
+pages/api/knowledge-base/documents.ts
+pages/api/knowledge-base/search.ts
+pages/api/knowledge-base/upload.ts
+test_llamaindex_integration.js
+tsconfig.tsbuildinfo
+utils/oraicleEmbeddingService.ts

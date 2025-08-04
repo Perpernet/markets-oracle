@@ -3,8 +3,9 @@
 
 import { NextApiRequest, NextApiResponse } from 'next';
 
-// Simple in-memory storage for documents (shared with documents API)
-const documentStorage = new Map<string, any[]>();
+// Use shared document storage
+import { getDocumentsForUser } from '../../../utils/persistentDocumentStorage';
+import { industryStandardLlamaIndexManager } from '../../../utils/llamaindex/IndustryStandardLlamaIndexManager';
 
 export default async function handler(
   req: NextApiRequest,
@@ -47,8 +48,8 @@ export default async function handler(
 
     console.log(`🔍 Searching documents for user: ${userId}, query: "${query}"`);
 
-    // Get user documents
-    const userDocuments = documentStorage.get(userId) || [];
+    // Get user documents from shared storage
+    const userDocuments = getDocumentsForUser(userId);
     
     if (userDocuments.length === 0) {
       return res.status(200).json({
@@ -59,10 +60,55 @@ export default async function handler(
       });
     }
 
-    // Perform simple keyword search
-    const searchResults = performKeywordSearch(userDocuments, query);
+    // Try semantic search with LlamaIndex first, fallback to keyword search
+    let searchResults: any[] = [];
+    let searchMethod = 'keyword';
     
-    console.log(`✅ Search completed: ${searchResults.length} results found`);
+    try {
+      // Get document IDs for LlamaIndex
+      const documentIds = userDocuments.map(doc => doc.id);
+      
+      if (documentIds.length > 0) {
+        console.log('🧠 Attempting semantic search with LlamaIndex...');
+        
+        const semanticResult = await industryStandardLlamaIndexManager.semanticSearch(
+          query,
+          userId,
+          documentIds
+        );
+        
+        if (semanticResult.results.length > 0) {
+          // Convert semantic results to expected format
+          searchResults = semanticResult.results.map(result => ({
+            documentId: result.chunk.metadata.documentId,
+            filename: result.chunk.metadata.filename,
+            score: Math.round(result.score * 100),
+            matchedContent: result.context,
+            fileType: 'text/plain', // Default for now
+            fileSize: result.chunk.content.length,
+            relevance: result.relevance,
+            matchedConcepts: result.matchedConcepts,
+            searchMethod: semanticResult.method
+          }));
+          
+          searchMethod = semanticResult.method;
+          console.log(`🧠 Semantic search completed: ${searchResults.length} results (${semanticResult.searchTime}ms)`);
+        } else {
+          console.log('🧠 No semantic results, falling back to keyword search');
+        }
+      }
+    } catch (error) {
+      console.error('❌ Semantic search failed, falling back to keyword search:', error);
+    }
+    
+    // Fallback to keyword search if no semantic results
+    if (searchResults.length === 0) {
+      console.log('🔍 Performing keyword search fallback...');
+      searchResults = performKeywordSearch(userDocuments, query);
+      searchMethod = 'keyword';
+    }
+    
+    console.log(`✅ Search completed: ${searchResults.length} results found (method: ${searchMethod})`);
 
     return res.status(200).json({
       success: true,
@@ -145,12 +191,7 @@ function performKeywordSearch(documents: any[], query: string): any[] {
 
 // Export function to add documents to storage (called by upload API)
 export function addDocumentToSearchStorage(userId: string, document: any) {
-  if (!documentStorage.has(userId)) {
-    documentStorage.set(userId, []);
-  }
-  
-  const userDocs = documentStorage.get(userId)!;
-  userDocs.push(document);
-  
-  console.log(`📚 Added document to search storage for user ${userId}: ${document.name}`);
+  // Use the persistent storage function
+  const { addDocumentToStorage } = require('../../../utils/persistentDocumentStorage');
+  addDocumentToStorage(userId, document);
 } 

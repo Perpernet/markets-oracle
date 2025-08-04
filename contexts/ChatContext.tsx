@@ -141,12 +141,12 @@ interface ChatContextType {
   setIsLoading: (loading: boolean) => void;
 }
 
-// Default models to use when API fails - now including Captain Agent as simple option
+// Default models to use when API fails - updated with Llama 3.3 as primary
 const DEFAULT_MODELS: Model[] = [
-  { id: 'llama-3-70b', name: 'Llama 3 70B', provider: 'Meta', specialties: ['general'] },
+  { id: 'meta-llama/Llama-3.3-70B-Instruct', name: '🦙 Llama 3.3 70B', provider: 'Meta', contextSize: 128000, specialties: ['general', 'instruction-following'] },
+  { id: 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8', name: '🚀 Llama 4 Maverick', provider: 'Meta', contextSize: 430000, specialties: ['general', 'long-documents'] },
   { id: 'qwen-coder', name: 'Qwen Coder', provider: 'Qwen', contextSize: 128000, specialties: ['coding', 'code-generation'] },
   { id: 'deepseek-r1', name: 'DeepSeek R1', provider: 'DeepSeek', contextSize: 32768, specialties: ['reasoning', 'problem-solving'] },
-  { id: 'llama-4-maverick', name: 'Llama 4 Maverick', provider: 'Meta', contextSize: 128000, specialties: ['general', 'coding'] },
   { id: 'dbrx', name: 'DBRX', provider: 'Databricks', contextSize: 32768, specialties: ['data-science', 'coding'] },
   { id: 'acemath', name: 'AceMath', provider: 'Arctis', contextSize: 16384, specialties: ['mathematics', 'physics'] },
   { id: 'mistral-large', name: 'Mistral Large', provider: 'Mistral', contextSize: 32768, specialties: ['general'] },
@@ -179,7 +179,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
   const [isNewConversation, setIsNewConversation] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [availableModels, setAvailableModels] = useState<Model[]>(DEFAULT_MODELS);
-  const [selectedModel, setSelectedModel] = useState<string | ModelType>('meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8');
+  const [selectedModel, setSelectedModel] = useState<string | ModelType>('meta-llama/Llama-3.3-70B-Instruct');
   const [enabledOracles, setEnabledOracles] = useState<string[]>([]);
   const [tokenUsage, setTokenUsage] = useState({
     input: 0,

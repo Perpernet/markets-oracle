@@ -266,9 +266,9 @@ const OFFICIAL_MODEL_MAPPING: Record<string, ModelMappingConfig> = {
       "output": 0.182
     }
   },
-  "meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8": {
-    "apiId": "meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8",
-    "displayName": "meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8",
+      "meta-llama/Llama-3.3-70B-Instruct": {
+      "apiId": "meta-llama/Llama-3.3-70B-Instruct",
+      "displayName": "meta-llama/Llama-3.3-70B-Instruct",
     "tier": "standard",
     "pricing": {
       "input": 0.156,

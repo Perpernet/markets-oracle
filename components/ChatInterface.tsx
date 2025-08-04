@@ -2184,11 +2184,11 @@ const ChatInterface: React.FC = () => {
                   placeholder={
                     isMobile 
                       ? (serviceMode === 'models-only' 
-                          ? `RAW AI Models & Oracles${supportsFileUpload(selectedModel) ? ' • Upload files' : ''}`
-                          : `Platform AI Agent${supportsFileUpload(selectedModel) ? ' • Upload files' : ''}`)
+                          ? `Ask anything - direct AI response${supportsFileUpload(selectedModel) ? ' • Upload files' : ''}`
+                          : `Ask your AI agent${supportsFileUpload(selectedModel) ? ' • Upload files' : ''}`)
                       : (serviceMode === 'models-only' 
-                          ? `RAW AI Models & Oracles - Unprocessed data for expert coders${supportsFileUpload(selectedModel) ? ' • Paste images or upload files' : ''}`
-                          : `Platform AI Agent${systemPrompt ? ': ' + systemPrompt.split('.')[0].substring(0, 30) + '...' : ' - Full service with custom prompts'}${supportsFileUpload(selectedModel) ? ' • Paste images or upload files' : ''}`)
+                          ? `Ask anything - get direct AI responses with real-time data${supportsFileUpload(selectedModel) ? ' • Paste images or upload files' : ''}`
+                          : `Ask your AI agent${systemPrompt ? ': ' + systemPrompt.split('.')[0].substring(0, 30) + '...' : ' - powered by custom prompts and real-time data'}${supportsFileUpload(selectedModel) ? ' • Paste images or upload files' : ''}`)
                   }
                   className="w-full px-4 sm:px-6 py-3 sm:py-4 pr-14 sm:pr-16 bg-transparent text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 resize-none border-0 focus:ring-0 focus:outline-none font-medium text-base"
                   rows={1}

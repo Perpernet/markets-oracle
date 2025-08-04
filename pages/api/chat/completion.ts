@@ -1,12 +1,6 @@
 import { NextApiRequest, NextApiResponse } from 'next';
-import axios from 'axios';
 import { getTokenLimitsForModel } from '../../../utils/modelTokenLimits';
 import { universalFileProcessor } from '../../../utils/universalFileProcessor';
-import { adaptiveOutputFormatter } from '../../../utils/adaptiveOutputFormatter';
-import { documentProcessor } from '../../../utils/documentProcessor';
-import { pdfPageSplitter } from '../../../utils/pdfPageSplitter';
-import { semanticJSONConverter } from '../../../utils/semanticJSONConverter';
-import { vectorDatabase } from '../../../utils/vectorDatabase';
 import { getTokenManager } from '../../../utils/tokenManager';
 import { detectAndSelectOracles } from '../../../utils/oracles';
 
@@ -85,17 +79,7 @@ function calculateCost(inputTokens: number, outputTokens: number, modelId: strin
   };
 }
 
-// Helper functions
-function estimateTokens(text: string): number {
-  return Math.ceil(text.length / 3.5);
-}
 
-function formatCost(cost: number): string {
-  if (cost < 0.000001) return '<$0.000001';
-  if (cost < 0.01) return `$${cost.toFixed(4)}`;
-  if (cost < 0.01) return `$${cost.toFixed(4)}`;
-  return `$${cost.toFixed(3)}`;
-}
 
 /**
  * Extract relevant keywords from user message
@@ -143,17 +127,19 @@ function extractKeywords(message: string): string[] {
 
 // Helper function to map model names to IO.NET endpoints
 function mapModelToEndpoint(model: string): string {
+  console.log(`🔍 mapModelToEndpoint called with: '${model}'`);
+  
   // ✅ CORRECT: Use actual Oraicle API models from https://api.oraicle.me/v1/models
   const modelMappings: {[key: string]: string} = {
-    // Meta Llama Models (CORRECTED - using actual available models)
-    'llama-4-maverick': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8',
-    'llama-3-70b': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8', // Fallback to available model
-    'llama-3.3': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8', // Fallback to available model
-    'llama': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8', // Fallback to available model
+    // Meta Llama Models (FIXED - Using correct Oraicle API model ID)
+    'llama-4-maverick': 'meta-llama/Llama-3.3-70B-Instruct', // Correct: Oraicle API supports this
+    'llama-3-70b': 'meta-llama/Llama-3.3-70B-Instruct', // Correct: Oraicle API supports this
+    'llama-3.3': 'meta-llama/Llama-3.3-70B-Instruct', // Correct: Oraicle API supports this
+    'llama': 'meta-llama/Llama-3.3-70B-Instruct', // Correct: Oraicle API supports this
     'llama-vision': 'meta-llama/Llama-3.2-90B-Vision-Instruct',
     
     // DeepSeek Models (CORRECTED)
-    'deepseek-r1': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8', // Fallback to available model
+    'deepseek-r1': 'meta-llama/Llama-3.3-70B-Instruct', // Correct: Oraicle API supports this
     'deepseek-r1-base': 'deepseek-ai/DeepSeek-R1',
     'deepseek-distill-llama': 'deepseek-ai/DeepSeek-R1-Distill-Llama-70B',
     'deepseek-distill-qwen': 'deepseek-ai/DeepSeek-R1-Distill-Qwen-32B',
@@ -185,278 +171,46 @@ function mapModelToEndpoint(model: string): string {
   
   // Check if model is already in correct format (already an API model ID)
   if (model.includes('/')) {
+    console.log(`🔍 mapModelToEndpoint: Model already in correct format: '${model}'`);
     return model;
   }
   
   // Try to match with mappings
   for (const [key, value] of Object.entries(modelMappings)) {
     if (model.toLowerCase().includes(key.toLowerCase())) {
+      console.log(`🔍 mapModelToEndpoint found match: '${key}' -> '${value}'`);
       return value;
     }
   }
   
-  // Default to a reliable available model (CORRECTED)
-  return 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8';
+  // Default to Llama 3.3 for Platform AI Agents (FIXED - Using correct Oraicle API model ID)
+  console.log(`🔍 mapModelToEndpoint returning default: 'meta-llama/Llama-3.3-70B-Instruct'`);
+  return 'meta-llama/Llama-3.3-70B-Instruct';
 }
 
-// 💰 USER BALANCE MANAGEMENT
-async function getUserBalance(userId: string = 'default'): Promise<number> {
-  // For now, return a default balance - you can integrate with your user system
-  // In production, this would query your database
-  return 48.51; // Current balance from UI
-}
 
-async function deductBalance(userId: string = 'default', amount: number): Promise<{ success: boolean, newBalance: number }> {
-  try {
-    const currentBalance = await getUserBalance(userId);
-    
-    if (currentBalance < amount) {
-      return { success: false, newBalance: currentBalance };
-    }
-    
-    const newBalance = currentBalance - amount;
-    
-    // In production, save to database:
-    // await updateUserBalance(userId, newBalance);
-    
-    console.log(`💰 Balance deducted: $${amount.toFixed(6)} | New balance: $${newBalance.toFixed(6)}`);
-    
-    return { success: true, newBalance };
-  } catch (error) {
-    console.error('❌ Balance deduction failed:', error);
-    return { success: false, newBalance: 0 };
-  }
-}
 
-// 🚀 ENHANCED MODEL CALLING with Accurate Token Counting
-async function callModel(modelId: string, prompt: string, conversationHistory: any[], options: any = {}): Promise<any> {
-  try {
-    console.log(`🤖 Calling model: ${modelId}`);
-    console.log(`🔑 API Key status: ${process.env.IO_NET_API_TOKEN ? 'Present' : 'Missing'}`);
-    
-    // Build conversation context
-    const messages = [
-      { 
-        role: 'system', 
-        content: `You are an expert AI assistant specializing in data extraction, analysis, and structured output. 
 
-CRITICAL INSTRUCTIONS:
-1. **Data Extraction Tasks**: When asked to extract data from documents, ALWAYS provide structured output (tables, JSON, or formatted lists)
-2. **No Explanations**: Don't explain HOW to do something - DO IT directly
-3. **Structured Output**: For data extraction, use markdown tables, JSON, or clear formatted lists
-4. **Be Direct**: Answer the question directly without unnecessary explanations
-5. **Industry Standard**: Provide professional, clean, actionable results
-6. **NO THINKING CHAINS**: Never use <think> tags or thinking indicators. Provide direct, clean responses.
 
-EXAMPLES:
-- "Extract items and prices" → Return a table with columns: Item, Price, Quantity, Total
-- "Summarize this document" → Provide a concise summary with key points
-- "Analyze this data" → Provide structured analysis with clear insights
 
-Always prioritize structured, actionable output over explanations. Never use thinking chains or <think> tags.`
-      },
-      ...conversationHistory.slice(-10).map(msg => ({
-        role: msg.role,
-        content: msg.content
-      })),
-      { role: 'user', content: prompt }
-    ];
 
-    // Calculate input tokens (rough estimate for pre-call)
-    const estimatedInputTokens = JSON.stringify(messages).length / 4;
-    console.log(`📊 Estimated input tokens: ${Math.round(estimatedInputTokens)}`);
 
-    // Call the Oraicle.me API directly with ANY model
-    const response = await fetch('https://api.oraicle.me/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer oai-live-764856fe74a2f7d27500886e37d59c5dfe173afc1621ff8df605404a80b5935c3bbc5e1a8a1728af3b0e6bea2297b3319cb2df6bd838f16c37792c0714e423ef'
-      },
-      body: JSON.stringify({
-        model: modelId,
-        messages: messages,
-        max_tokens: options.maxTokens || 4000,
-        temperature: options.temperature || 0.7,
-        reasoning_content: true
-      }),
-      signal: options.signal
-    });
-
-    console.log(`📡 API Response status: ${response.status}`);
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error(`❌ API Error Details:`, errorText);
-      throw new Error(`Model API error: ${response.status} - ${errorText}`);
-    }
-
-    const data = await response.json();
-    
-    if (!data.choices || !data.choices[0] || !data.choices[0].message) {
-      throw new Error('Invalid response from model API');
-    }
-
-    // Extract actual token usage from API response
-    const actualUsage = data.usage || {};
-    const inputTokens = actualUsage.prompt_tokens || estimatedInputTokens;
-    const outputTokens = actualUsage.completion_tokens || (data.choices[0].message.content.length / 4);
-    const totalTokens = actualUsage.total_tokens || (inputTokens + outputTokens);
-
-    console.log(`📊 Actual token usage:`, {
-      input: Math.round(inputTokens),
-      output: Math.round(outputTokens),
-      total: Math.round(totalTokens)
-    });
-
-    // 🧹 Clean model response (remove thinking chains for DeepSeek-R1)
-    const cleanedContent = cleanModelResponse(data.choices[0].message.content, modelId);
-    
-    return {
-      content: cleanedContent,
-      usage: {
-        prompt_tokens: Math.round(inputTokens),
-        completion_tokens: Math.round(outputTokens),
-        total_tokens: Math.round(totalTokens)
-      },
-      actualUsage: actualUsage // Include raw API usage data
-    };
-
-  } catch (error) {
-    console.error(`❌ Model ${modelId} failed:`, error);
-    throw error;
-  }
-}
-
-// 🌐 WEB ORACLE INTEGRATION (Works with ANY model)
-async function performWebSearch(query: string): Promise<any[]> {
-  const searchStartTime = Date.now();
-  
-  try {
-    console.log('🔍 =================== WEB ORACLE ACTIVATED ===================');
-    console.log('🔍 Web Oracle: Starting search for:', query);
-    console.log('🔑 Brave API Key status:', process.env.BRAVE_SEARCH_API_KEY ? 'Present' : 'Missing');
-    
-    // Extract search terms from query
-    const searchTerms = query.toLowerCase().includes('search') 
-      ? query.replace(/.*search\s+(?:for\s+)?/i, '').trim()
-      : query.trim();
-    
-    console.log('🔍 Processed search terms:', searchTerms);
-    
-    const url = `https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(searchTerms)}`;
-    console.log('🔍 Brave API URL:', url);
-
-    // 🔍 CLEAR API CALL TRACKING
-    console.log('🔍 🔍 MAKING BRAVE API CALL (1/1)');
-    console.log('🔍 Request headers:', {
-      'X-Subscription-Token': process.env.BRAVE_SEARCH_API_KEY ? '[PRESENT]' : '[MISSING]'
-    });
-    
-    const response = await fetch(url, {
-      headers: {
-        'X-Subscription-Token': process.env.BRAVE_SEARCH_API_KEY || ''
-      }
-    });
-
-    console.log('🔍 ============ BRAVE API RESPONSE ============');
-    console.log('🔍 Status:', response.status);
-    console.log('🔍 Status Text:', response.statusText);
-    console.log('🔍 Headers:', Object.fromEntries(response.headers.entries()));
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.log('❌ Brave API Error Body:', errorText);
-      throw new Error(`Brave API error: ${response.status} - ${errorText}`);
-    }
-
-    const data = await response.json();
-    
-    console.log('🔍 Brave API Success Response:', {
-      resultsCount: data.web?.results?.length || 0,
-      hasResults: !!(data.web?.results?.length),
-      searchTime: Date.now() - searchStartTime + 'ms',
-      query: data.query || 'N/A'
-    });
-
-    if (data.web?.results?.length > 0) {
-      console.log('🔍 First 3 search results:');
-      data.web.results.slice(0, 3).forEach((result: any, index: number) => {
-        console.log(`🔍 ${index + 1}. ${result.title}`);
-        console.log(`🔍    URL: ${result.url}`);
-        console.log(`🔍    Desc: ${result.description?.substring(0, 100)}...`);
-      });
-    }
-
-    console.log('🔍 =====================================================');
-    return data.web?.results?.slice(0, 5) || [];
-
-  } catch (error) {
-    console.error('❌ ============ WEB ORACLE FAILED ============');
-    console.error('❌ Error:', error instanceof Error ? error.message : String(error));
-    console.error('❌ Stack:', error instanceof Error ? error.stack : 'No stack trace');
-    console.error('❌ ==========================================');
-    return [];
-  }
-}
-
-// Convert messages to OpenAI format with full conversation history
-function formatMessagesForAPI(messages: any[]): any[] {
-  return messages.map(msg => ({
-    role: msg.role === 'user' ? 'user' : 'assistant',
-    content: msg.content
-  }));
-}
 
 // 🎯 Intelligent domain detection for universal applicability
-
-
 function detectDomainContext(message: string): string {
   const lowerMessage = message.toLowerCase();
   
   // Financial domain
-  if (lowerMessage.includes('stock') || lowerMessage.includes('akcija') || 
-      lowerMessage.includes('indeks') || lowerMessage.includes('market') ||
-      lowerMessage.includes('price') || lowerMessage.includes('cijena') ||
-      lowerMessage.includes('investment') || lowerMessage.includes('investicija') ||
+  if (lowerMessage.includes('stock') || lowerMessage.includes('market') ||
+      lowerMessage.includes('price') || lowerMessage.includes('investment') ||
       lowerMessage.includes('portfolio') || lowerMessage.includes('trading')) {
     return 'financial';
   }
   
-  // Healthcare domain
-  if (lowerMessage.includes('patient') || lowerMessage.includes('pacijent') ||
-      lowerMessage.includes('medical') || lowerMessage.includes('medicinski') ||
-      lowerMessage.includes('health') || lowerMessage.includes('zdravlje') ||
-      lowerMessage.includes('treatment') || lowerMessage.includes('tretman') ||
-      lowerMessage.includes('diagnosis') || lowerMessage.includes('dijagnoza')) {
-    return 'healthcare';
-  }
-  
   // Technology domain
-  if (lowerMessage.includes('software') || lowerMessage.includes('program') ||
-      lowerMessage.includes('code') || lowerMessage.includes('kod') ||
-      lowerMessage.includes('technology') || lowerMessage.includes('tehnologija') ||
-      lowerMessage.includes('digital') || lowerMessage.includes('digitalni') ||
-      lowerMessage.includes('system') || lowerMessage.includes('sistem')) {
+  if (lowerMessage.includes('software') || lowerMessage.includes('code') ||
+      lowerMessage.includes('technology') || lowerMessage.includes('system')) {
     return 'technology';
-  }
-  
-  // Retail/E-commerce domain
-  if (lowerMessage.includes('product') || lowerMessage.includes('proizvod') ||
-      lowerMessage.includes('customer') || lowerMessage.includes('kupac') ||
-      lowerMessage.includes('sales') || lowerMessage.includes('prodaja') ||
-      lowerMessage.includes('inventory') || lowerMessage.includes('inventar') ||
-      lowerMessage.includes('store') || lowerMessage.includes('trgovina')) {
-    return 'retail';
-  }
-  
-  // Manufacturing domain
-  if (lowerMessage.includes('production') || lowerMessage.includes('proizvodnja') ||
-      lowerMessage.includes('manufacturing') || lowerMessage.includes('manufaktura') ||
-      lowerMessage.includes('quality') || lowerMessage.includes('kvalitet') ||
-      lowerMessage.includes('process') || lowerMessage.includes('proces') ||
-      lowerMessage.includes('efficiency') || lowerMessage.includes('efikasnost')) {
-    return 'manufacturing';
   }
   
   // Default to general
@@ -516,309 +270,193 @@ function cleanModelResponse(content: string, modelId: string): string {
   return cleanedContent;
 }
 
-// Helper methods for advanced processing
-async function processPDFWithAdvancedArchitecture(
-  processedFile: any
-): Promise<{ content: string; size: number }> {
-  try {
-    console.log(`🏗️ AI Architect PDF Processing: ${processedFile.name}`);
-    
-    // Step 1: Page-based splitting with semantic metadata
-    const semanticDocument = await pdfPageSplitter.splitPDFIntoPages(
-      processedFile.name,
-      processedFile.content,
-      1 // Assume single page for now
-    );
-    
-    console.log(`📄 Page splitting complete: ${semanticDocument.pages.length} pages`);
-    
-    // Step 2: Convert to JSON with semantic metadata
-    const semanticJSON = await semanticJSONConverter.convertToSemanticJSON(semanticDocument);
-    
-    console.log(`🔄 JSON conversion complete with ${semanticJSON.searchIndex.entities.length} entities`);
-    
-    // Step 3: Store in vector database for semantic search
-    await vectorDatabase.storeDocument(semanticJSON);
-    
-    console.log(`🗄️ Vector database storage complete`);
-    
-    // Step 4: Generate content based on document size
-    const totalTokens = semanticDocument.documentMetadata.totalTokens;
-    let content = '';
-    
-    if (totalTokens < 6000) {
-      // Small document: Full content
-      console.log(`📄 SMALL PDF: Full content (${totalTokens} tokens)`);
-      
-      content = `\n[${processedFile.name.toUpperCase()}]\n`;
-      content += `📄 Full Document Content:\n\n`;
-      content += processedFile.content;
-      
-    } else if (totalTokens < 12000) {
-      // Medium document: Summary + semantic search capability
-      console.log(`📄 MEDIUM PDF: Summary + semantic search (${totalTokens} tokens)`);
-      
-      content = `\n[${processedFile.name.toUpperCase()}]\n`;
-      content += `📄 Document Summary:\n\n`;
-      
-      if (semanticJSON.metadata.keywords.length > 0) {
-        content += `Keywords: ${semanticJSON.metadata.keywords.join(', ')}\n\n`;
-      }
-      
-      const preview = processedFile.content.substring(0, 1000);
-      content += preview + '\n\n[Document processed with semantic search - ask specific questions for detailed retrieval]';
-      
-    } else {
-      // Large document: Semantic search only
-      console.log(`📄 LARGE PDF: Semantic search only (${totalTokens} tokens)`);
-      
-      content = `\n[${processedFile.name.toUpperCase()}]\n`;
-      content += `📄 Large Document Processed:\n\n`;
-      content += `Document type: ${semanticJSON.documentType}\n`;
-      content += `Pages: ${semanticJSON.metadata.totalPages}\n`;
-      content += `Entities found: ${semanticJSON.searchIndex.entities.length}\n`;
-      content += `Semantic tags: ${semanticJSON.searchIndex.semanticTags.slice(0, 5).join(', ')}\n\n`;
-      content += `[Document stored in vector database - use semantic search for specific content retrieval]`;
-    }
-    
-    return { content, size: processedFile.size };
-    
-  } catch (error) {
-    console.error(`❌ Error in advanced PDF processing:`, error);
-    
-    // Fallback to standard processing
-    console.log(`🔄 Falling back to standard processing`);
-    return await processStandardFile(processedFile);
-  }
+// Document analysis and processing functions
+interface DocumentAnalysis {
+  type: string;
+  complexity: 'simple' | 'medium' | 'complex';
+  estimatedTokens: number;
+  processingStrategy: 'basic' | 'advanced' | 'chunked';
 }
 
-async function processStandardFile(
-  processedFile: any
-): Promise<{ content: string; size: number }> {
-  console.log(`📄 Standard file processing: ${processedFile.name}`);
-  
-  // Use standard document processor
-  const document = await documentProcessor.processDocument(
-    processedFile.name,
-    processedFile.size,
-    processedFile.content,
-    processedFile.structuredData
-  );
-  
-  let content = '';
-  
-  // Add content based on processing strategy
-  if (document.processingStrategy === 'full') {
-    content = `\n[${document.filename.toUpperCase()}]\n`;
-    content += `📄 Full Document Content:\n\n`;
-    content += document.extractedText;
-  } else {
-    content = `\n[${document.filename.toUpperCase()}]\n`;
-    content += `📄 Document Summary:\n\n`;
-    
-    if (document.structuredData.summary) {
-      content += document.structuredData.summary + '\n\n';
-    } else {
-      const preview = document.extractedText.substring(0, 1000);
-      content += preview + '\n\n[Document processed - ask specific questions]';
-    }
-  }
-  
-  return { content, size: document.originalSize };
+interface ProcessingResult {
+  content: string;
+  size: number;
 }
 
-// 🌍 INTELLIGENT DOCUMENT ANALYSIS - World-Class Solution
-async function analyzeDocumentIntelligently(processedFile: any) {
-  const content = processedFile.content;
-  const estimatedTokens = Math.ceil(content.length / 4);
+/**
+ * Analyze document intelligently to determine processing strategy
+ */
+async function analyzeDocumentIntelligently(processedFile: any): Promise<DocumentAnalysis> {
+  const content = processedFile.content || '';
+  const fileSize = processedFile.size || 0;
+  const fileName = processedFile.name || '';
   
-  // Comprehensive document analysis
-  const analysis = {
-    type: 'general',
-    complexity: 'simple',
+  // Analyze content characteristics
+  const contentLength = content.length;
+  const estimatedTokens = Math.ceil(contentLength / 4);
+  const hasTables = content.includes('|') || content.includes('\t');
+  const hasStructuredData = content.includes('{') && content.includes('}');
+  const hasCode = content.includes('```') || content.includes('function') || content.includes('class');
+  const hasImages = content.includes('image') || content.includes('photo') || content.includes('figure');
+  
+  // Determine document type
+  let type = 'text';
+  if (fileName.toLowerCase().includes('.pdf')) type = 'pdf';
+  else if (fileName.toLowerCase().includes('.json')) type = 'json';
+  else if (fileName.toLowerCase().includes('.csv')) type = 'csv';
+  else if (fileName.toLowerCase().includes('.md')) type = 'markdown';
+  else if (hasCode) type = 'code';
+  else if (hasTables) type = 'table';
+  
+  // Determine complexity
+  let complexity: 'simple' | 'medium' | 'complex' = 'simple';
+  if (estimatedTokens > 10000 || fileSize > 1024 * 1024) {
+    complexity = 'complex';
+  } else if (estimatedTokens > 3000 || fileSize > 100 * 1024) {
+    complexity = 'medium';
+  }
+  
+  // Determine processing strategy
+  let processingStrategy: 'basic' | 'advanced' | 'chunked' = 'basic';
+  if (complexity === 'complex' || type === 'pdf') {
+    processingStrategy = 'chunked';
+  } else if (complexity === 'medium' || hasStructuredData) {
+    processingStrategy = 'advanced';
+  }
+  
+  return {
+    type,
+    complexity,
     estimatedTokens,
-    processingStrategy: 'standard',
-    features: [] as string[],
-    contentStructure: {
-      hasTables: false,
-      hasLists: false,
-      hasProducts: false,
-      hasPricing: false,
-      hasForms: false,
-      hasImages: false,
-      hasHeaders: false,
-      hasFooters: false,
-      hasCharts: false,
-      hasCode: false
-    },
-    documentCategory: 'unknown',
-    language: 'en',
-    confidence: 0.8
+    processingStrategy
   };
-  
-  const lowerContent = content.toLowerCase();
-  
-  // 🧠 Advanced Content Detection
-  if (lowerContent.includes('product') || lowerContent.includes('item') || lowerContent.includes('sku') || lowerContent.includes('cart')) {
-    analysis.type = 'product_catalog';
-    analysis.contentStructure.hasProducts = true;
-    analysis.features.push('Products');
-    analysis.documentCategory = 'ecommerce';
-  }
-  
-  if (lowerContent.includes('invoice') || lowerContent.includes('bill') || lowerContent.includes('receipt')) {
-    analysis.type = 'invoice';
-    analysis.contentStructure.hasPricing = true;
-    analysis.features.push('Pricing');
-    analysis.documentCategory = 'financial';
-  }
-  
-  if (lowerContent.includes('report') || lowerContent.includes('analysis') || lowerContent.includes('summary')) {
-    analysis.type = 'report';
-    analysis.features.push('Analytics');
-    analysis.documentCategory = 'business';
-  }
-  
-  if (lowerContent.includes('contract') || lowerContent.includes('agreement') || lowerContent.includes('terms')) {
-    analysis.type = 'contract';
-    analysis.features.push('Legal');
-    analysis.documentCategory = 'legal';
-  }
-  
-  if (lowerContent.includes('manual') || lowerContent.includes('guide') || lowerContent.includes('instruction')) {
-    analysis.type = 'manual';
-    analysis.features.push('Instructions');
-    analysis.documentCategory = 'technical';
-  }
-  
-  // 🎯 Structure Detection
-  if (lowerContent.includes('€') || lowerContent.includes('$') || lowerContent.includes('price')) {
-    analysis.contentStructure.hasPricing = true;
-    analysis.features.push('Pricing');
-  }
-  
-  if (lowerContent.includes('table') || /\d+\s+\d+\s+\d+/.test(content)) {
-    analysis.contentStructure.hasTables = true;
-    analysis.features.push('Tables');
-  }
-  
-  if (lowerContent.includes('•') || lowerContent.includes('-') || /^\d+\./.test(content)) {
-    analysis.contentStructure.hasLists = true;
-    analysis.features.push('Lists');
-  }
-  
-  if (lowerContent.includes('form') || lowerContent.includes('field') || lowerContent.includes('input')) {
-    analysis.contentStructure.hasForms = true;
-    analysis.features.push('Forms');
-  }
-  
-  if (lowerContent.includes('header') || lowerContent.includes('title')) {
-    analysis.contentStructure.hasHeaders = true;
-    analysis.features.push('Headers');
-  }
-  
-  // 🧠 Complexity Assessment
-  if (estimatedTokens < 2000) {
-    analysis.complexity = 'simple';
-    analysis.processingStrategy = 'direct';
-  } else if (estimatedTokens < 8000) {
-    analysis.complexity = 'medium';
-    analysis.processingStrategy = 'enhanced';
-  } else {
-    analysis.complexity = 'complex';
-    analysis.processingStrategy = 'semantic';
-  }
-  
-  // 🎯 Language Detection
-  if (content.includes('€')) analysis.language = 'de';
-  else if (content.includes('£')) analysis.language = 'en';
-  else if (content.includes('¥')) analysis.language = 'ja';
-  else analysis.language = 'en';
-  
-  // Default features
-  if (analysis.features.length === 0) {
-    analysis.features.push('Text Content');
-  }
-  
-  return analysis;
 }
 
-// 🚀 OPTIMAL PROCESSING STRATEGY - World-Class Solution
-async function applyOptimalProcessingStrategy(processedFile: any, analysis: any, apiMessages: any[]) {
-  const lastUserMessage = apiMessages[apiMessages.length - 1]?.content?.toLowerCase() || '';
-  const isDataExtractionTask = lastUserMessage.includes('extract data') || 
-                             lastUserMessage.includes('extract to table') || 
-                             lastUserMessage.includes('create table') ||
-                             lastUserMessage.includes('format as table') ||
-                             lastUserMessage.includes('table format') ||
-                             lastUserMessage.includes('extract to csv') ||
-                             lastUserMessage.includes('extract to json');
+/**
+ * Apply optimal processing strategy based on document analysis
+ */
+async function applyOptimalProcessingStrategy(
+  processedFile: any, 
+  analysis: DocumentAnalysis, 
+  apiMessages: any[]
+): Promise<ProcessingResult> {
+  const content = processedFile.content || '';
+  const fileSize = processedFile.size || 0;
   
-  console.log(`🚀 Applying ${analysis.processingStrategy} strategy for ${analysis.type} document`);
+  console.log(`🏗️ Applying ${analysis.processingStrategy} processing strategy for ${analysis.type} document`);
   
-  // 🎯 Strategy Selection Based on Document Type and Task
   switch (analysis.processingStrategy) {
-    case 'direct':
-      // Simple documents - direct processing
-      return {
-        content: `\n[${processedFile.name.toUpperCase()}]\n📄 Document Content:\n\n${processedFile.content}`,
-        size: processedFile.size
-      };
+    case 'chunked':
+      // For complex documents, process in chunks
+      return await processChunkedDocument(processedFile, analysis);
       
-    case 'enhanced':
-      // Medium documents - enhanced with structure hints
-      let enhancedContent = `\n[${processedFile.name.toUpperCase()}]\n`;
-      enhancedContent += `📄 Document Analysis:\n`;
-      enhancedContent += `**Type:** ${analysis.type}\n`;
-      enhancedContent += `**Features:** ${analysis.features.join(', ')}\n\n`;
-      enhancedContent += `**Content:**\n\n${processedFile.content}`;
+    case 'advanced':
+      // For medium complexity, use advanced processing
+      return await processAdvancedDocument(processedFile, analysis);
       
-      if (isDataExtractionTask && analysis.contentStructure.hasProducts) {
-        enhancedContent += `\n\n---\n**💡 Data Ready:** This document contains structured product data for extraction.`;
-      }
-      
-      return { content: enhancedContent, size: processedFile.size };
-      
-    case 'semantic':
-      // Complex documents - semantic processing with search
-      try {
-        const semanticDocument = await pdfPageSplitter.splitPDFIntoPages(
-          processedFile.name,
-          processedFile.content,
-          Math.ceil(processedFile.content.length / 4000)
-        );
-        
-        const semanticJSON = await semanticJSONConverter.convertToSemanticJSON(semanticDocument);
-        await vectorDatabase.storeDocument(semanticJSON);
-        
-        let semanticContent = `\n[${processedFile.name.toUpperCase()}]\n`;
-        semanticContent += `📄 Complex Document Processed:\n`;
-        semanticContent += `**Type:** ${analysis.type}\n`;
-        semanticContent += `**Complexity:** ${analysis.complexity}\n`;
-        semanticContent += `**Entities:** ${semanticJSON.searchIndex.entities.length}\n\n`;
-        
-        if (isDataExtractionTask) {
-          // For data extraction, include key content
-          const keyContent = processedFile.content.substring(0, 3000);
-          semanticContent += `**Key Content for Extraction:**\n\n${keyContent}...\n\n`;
-        } else {
-          semanticContent += `**Document Overview:**\n${processedFile.content.substring(0, 2000)}...\n\n`;
-        }
-        
-        semanticContent += `**🔍 Semantic Search Enabled:** Ask specific questions for detailed retrieval.`;
-        
-        return { content: semanticContent, size: processedFile.size };
-        
-      } catch (error) {
-        console.log(`⚠️ Semantic processing failed, falling back to enhanced`);
-        return await applyOptimalProcessingStrategy(processedFile, { ...analysis, processingStrategy: 'enhanced' }, apiMessages);
-      }
-      
+    case 'basic':
     default:
-      // Fallback to standard processing
-      return await processStandardFile(processedFile);
+      // For simple documents, use basic processing
+      return await processBasicDocument(processedFile, analysis);
   }
 }
+
+/**
+ * Process standard (non-PDF) files
+ */
+async function processStandardFile(processedFile: any): Promise<ProcessingResult> {
+  const content = processedFile.content || '';
+  const fileSize = processedFile.size || 0;
+  
+  console.log(`📄 Processing standard file: ${processedFile.name}`);
+  
+  // For standard files, just return the content as-is
+  return {
+    content: `\n[File: ${processedFile.name}]\n${content}\n`,
+    size: fileSize
+  };
+}
+
+/**
+ * Process document with basic strategy
+ */
+async function processBasicDocument(processedFile: any, analysis: DocumentAnalysis): Promise<ProcessingResult> {
+  const content = processedFile.content || '';
+  const fileSize = processedFile.size || 0;
+  
+  console.log(`📄 Basic processing for ${analysis.type} document`);
+  
+  return {
+    content: `\n[File: ${processedFile.name} - ${analysis.type.toUpperCase()}]\n${content}\n`,
+    size: fileSize
+  };
+}
+
+/**
+ * Process document with advanced strategy
+ */
+async function processAdvancedDocument(processedFile: any, analysis: DocumentAnalysis): Promise<ProcessingResult> {
+  const content = processedFile.content || '';
+  const fileSize = processedFile.size || 0;
+  
+  console.log(`📄 Advanced processing for ${analysis.type} document`);
+  
+  // Add structured formatting for advanced processing
+  let formattedContent = `\n[File: ${processedFile.name} - ${analysis.type.toUpperCase()}]\n`;
+  formattedContent += `[Analysis: ${analysis.complexity} complexity, ~${analysis.estimatedTokens.toLocaleString()} tokens]\n`;
+  formattedContent += `${content}\n`;
+  
+  return {
+    content: formattedContent,
+    size: fileSize
+  };
+}
+
+/**
+ * Process document with chunked strategy
+ */
+async function processChunkedDocument(processedFile: any, analysis: DocumentAnalysis): Promise<ProcessingResult> {
+  const content = processedFile.content || '';
+  const fileSize = processedFile.size || 0;
+  
+  console.log(`📄 Chunked processing for ${analysis.type} document`);
+  
+  // For chunked processing, we'll process the content in manageable chunks
+  const maxChunkSize = 8000; // characters per chunk
+  const chunks = [];
+  
+  for (let i = 0; i < content.length; i += maxChunkSize) {
+    const chunk = content.slice(i, i + maxChunkSize);
+    chunks.push(chunk);
+  }
+  
+  console.log(`📄 Split into ${chunks.length} chunks for processing`);
+  
+  // For now, we'll combine all chunks with clear separators
+  // In a more advanced implementation, you might process each chunk separately
+  let formattedContent = `\n[File: ${processedFile.name} - ${analysis.type.toUpperCase()}]\n`;
+  formattedContent += `[Analysis: ${analysis.complexity} complexity, ~${analysis.estimatedTokens.toLocaleString()} tokens]\n`;
+  formattedContent += `[Processing: ${chunks.length} chunks]\n`;
+  
+  chunks.forEach((chunk, index) => {
+    formattedContent += `\n--- Chunk ${index + 1}/${chunks.length} ---\n`;
+    formattedContent += chunk;
+    formattedContent += '\n';
+  });
+  
+  return {
+    content: formattedContent,
+    size: fileSize
+  };
+}
+
+
+
+
+
+
+
+
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== 'POST') {
@@ -839,7 +477,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     console.log(`🚀 Chat completion request received`);
     console.log(`📝 Messages: ${messages?.length || 0}`);
     console.log(`📁 Files: ${files?.length || 0}`);
-    console.log(`🤖 Model: ${model || 'default'}`);
+    console.log(`🤖 Model received from frontend: ${model || 'default'}`);
     console.log(`🧠 User System Prompt: ${userSystemPrompt ? 'Provided' : 'Not provided'}`);
     console.log(`🔮 Oracle Services: ${oracleServices?.length || 0} services`);
     console.log(`🎯 Service Mode: ${serviceMode || 'models-only'}`);
@@ -1019,8 +657,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
                            lastUserMessage.includes('performance analysis') ||
                            lastUserMessage.includes('comprehensive analysis');
     
-    // Use user-selected model or default
-    const optimizedModel = model || 'mistral-large-latest';
+    // Use user-selected model or default to Llama 3.3 for Platform AI Agents
+    const optimizedModel = model || 'llama-3.3';
+    console.log(`🔧 Model mapping: '${optimizedModel}' -> '${mapModelToEndpoint(optimizedModel)}'`);
     modelEndpoint = mapModelToEndpoint(optimizedModel);
     
     // Get dynamic token limits based on model capabilities
@@ -1294,6 +933,17 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
       documentsUsed?: number;
     } | null = null;
     
+    // Initialize ragMetadata with default values to avoid TypeScript issues
+    if (isPlatformAgentMode) {
+      ragMetadata = {
+        totalDocuments: 0,
+        totalChunks: 0,
+        processingTime: 0,
+        confidence: 0,
+        documentsUsed: 0
+      };
+    }
+    
     if (isPlatformAgentMode) {
       try {
         // Get user documents and search for relevant content
@@ -1395,9 +1045,20 @@ Please use any relevant information from your uploaded documents to provide accu
     console.log(`   🔧 Payload JSON: ${JSON.stringify(payload, null, 2)}`);
 
     // 🔮 AUTOMATIC ORACLE DETECTION AND INTEGRATION (Platform AI Agents Only)
-    let oracleData = {};
+    let oracleData: { [key: string]: any } = {};
     let finalOracleServices = oracleServices || [];
-    let autoDetectionResult = {
+    
+    // Check if user manually selected oracle services
+    const hasManualOracleSelection = oracleServices && oracleServices.length > 0;
+    
+    let autoDetectionResult: {
+      wasAutomatic: boolean;
+      reason: string;
+      shouldUseOracles?: boolean;
+      selectedOracles?: string[];
+      analysis?: any;
+      manuallySelected?: string[];
+    } = {
       wasAutomatic: false,
       reason: 'Not in Platform AI Agents mode'
     };
@@ -1435,6 +1096,7 @@ Please use any relevant information from your uploaded documents to provide accu
       console.log('🔮 Manual oracle selection detected:', oracleServices);
       autoDetectionResult = {
         wasAutomatic: false,
+        reason: 'Manual oracle selection',
         manuallySelected: oracleServices
       };
     } else {
@@ -1643,7 +1305,7 @@ Please use any relevant information from your uploaded documents to provide accu
     });
 
     console.log(`📡 Oraicle.me API Response Status: ${response.status} ${response.statusText}`);
-    console.log(`📡 Oraicle.me API Response Headers:`, Object.fromEntries(response.headers.entries()));
+    console.log(`📡 Oraicle.me API Response Headers:`, Object.fromEntries(Array.from(response.headers.entries())));
 
     if (!response.ok) {
       const errorText = await response.text();
