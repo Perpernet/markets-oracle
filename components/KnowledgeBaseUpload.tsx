@@ -40,13 +40,16 @@ export default function KnowledgeBaseUpload({
   const handleFileSelect = useCallback((files: FileList | null) => {
     if (!files) return;
     
-    const newFiles: UploadedFile[] = Array.from(files).map(file => ({
-      id: `${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-      file,
-      status: 'uploading' as DocumentStatus,
-      progress: 0,
-      message: 'Starting upload...'
-    }));
+    const newFiles: UploadedFile[] = Array.from(files).map(file => {
+      console.log('📁 File selected:', file.name, 'Size:', file.size, 'Type:', file.type);
+      return {
+        id: `${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+        file,
+        status: 'uploading' as DocumentStatus,
+        progress: 0,
+        message: 'Starting upload...'
+      };
+    });
 
     setUploadedFiles(prev => [...prev, ...newFiles]);
     uploadFiles(newFiles);
@@ -295,6 +298,14 @@ export default function KnowledgeBaseUpload({
   /**
    * Get display message based on status
    */
+  const formatFileSize = (bytes: number) => {
+    if (bytes === 0) return '0 Bytes';
+    const k = 1024;
+    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  };
+
   const getDisplayMessage = (fileInfo: UploadedFile) => {
     if (fileInfo.error) {
       return fileInfo.error;
@@ -388,7 +399,7 @@ export default function KnowledgeBaseUpload({
                     {fileInfo.file.name}
                   </p>
                   <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {(fileInfo.file.size / 1024 / 1024).toFixed(2)} MB
+                    {formatFileSize(fileInfo.file.size)}
                   </p>
                   <p className={`text-xs ${getStatusColor(fileInfo.status)}`}>
                     {getDisplayMessage(fileInfo)}

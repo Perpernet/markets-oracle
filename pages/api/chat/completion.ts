@@ -31,7 +31,7 @@ const MODEL_PRICING: { [key: string]: { input: number; output: number } } = {
   'meta-llama/Llama-3.2-90B-Vision-Instruct': { input: 0.00028, output: 0.00032 },
   
   // Llama Models
-  'meta-llama/Llama-3.3-70B-Instruct': { input: 0.00088, output: 0.00088 },
+  'meta-llama/Llama-3.3-70B-Instruct': { input: 0.0005, output: 0.0005 },
   'meta-llama/Llama-3.1-405B-Instruct': { input: 0.002, output: 0.002 },
   'meta-llama/Llama-3.1-70B-Instruct': { input: 0.00052, output: 0.00052 },
   'meta-llama/Llama-3.1-8B-Instruct': { input: 0.00006, output: 0.00006 },
@@ -106,8 +106,8 @@ function extractKeywords(message: string): string[] {
     }
   }
   
-  // Extract location-specific keywords
-  const locationKeywords = ['bar', 'montenegro', 'dobra voda', 'budva', 'kotor', 'podgorica'];
+  // Extract location-specific keywords (universal approach)
+  const locationKeywords = ['city', 'town', 'village', 'country', 'region', 'area'];
   for (const location of locationKeywords) {
     if (lowerMessage.includes(location)) {
       keywords.push(location);
@@ -132,10 +132,10 @@ function mapModelToEndpoint(model: string): string {
   // ✅ CORRECT: Use actual Oraicle API models from https://api.oraicle.me/v1/models
   const modelMappings: {[key: string]: string} = {
     // Meta Llama Models (FIXED - Using correct Oraicle API model ID)
-    'llama-4-maverick': 'meta-llama/Llama-3.3-70B-Instruct', // Correct: Oraicle API supports this
-    'llama-3-70b': 'meta-llama/Llama-3.3-70B-Instruct', // Correct: Oraicle API supports this
-    'llama-3.3': 'meta-llama/Llama-3.3-70B-Instruct', // Correct: Oraicle API supports this
-    'llama': 'meta-llama/Llama-3.3-70B-Instruct', // Correct: Oraicle API supports this
+    'llama-4-maverick': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8', // Correct: Oraicle API supports this
+    'llama-3-70b': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8', // Correct: Oraicle API supports this
+    'llama-3.3': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8', // Correct: Oraicle API supports this
+    'llama': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8', // Correct: Oraicle API supports this
     'llama-vision': 'meta-llama/Llama-3.2-90B-Vision-Instruct',
     
     // DeepSeek Models (CORRECTED)
@@ -172,7 +172,25 @@ function mapModelToEndpoint(model: string): string {
   // Check if model is already in correct format (already an API model ID)
   if (model.includes('/')) {
     console.log(`🔍 mapModelToEndpoint: Model already in correct format: '${model}'`);
-    return model;
+    
+    // ✅ VALIDATE: Check if this exact model is supported by Oraicle API (TESTED AND WORKING)
+    const supportedModels = [
+      'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8',
+      'mistralai/Mistral-Large-Instruct-2411'
+    ];
+    
+    // If the exact model is supported, use it
+    if (supportedModels.includes(model)) {
+      console.log(`🔍 mapModelToEndpoint: Model '${model}' is supported by Oraicle API`);
+      return model;
+    }
+    
+    // If not supported, try to find a similar model
+    console.log(`🔍 mapModelToEndpoint: Model '${model}' not supported, looking for similar model`);
+    
+    // Default fallback for unsupported models
+    console.log(`🔍 mapModelToEndpoint: Model '${model}' not supported, using default`);
+    return 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8';
   }
   
   // Try to match with mappings
@@ -183,9 +201,9 @@ function mapModelToEndpoint(model: string): string {
     }
   }
   
-  // Default to Llama 3.3 for Platform AI Agents (FIXED - Using correct Oraicle API model ID)
-  console.log(`🔍 mapModelToEndpoint returning default: 'meta-llama/Llama-3.3-70B-Instruct'`);
-  return 'meta-llama/Llama-3.3-70B-Instruct';
+  // Default to Llama 4 Maverick for Platform AI Agents (FIXED - Using correct Oraicle API model ID)
+  console.log(`🔍 mapModelToEndpoint returning default: 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8'`);
+  return 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8';
 }
 
 
@@ -657,8 +675,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
                            lastUserMessage.includes('performance analysis') ||
                            lastUserMessage.includes('comprehensive analysis');
     
-    // Use user-selected model or default to Llama 3.3 for Platform AI Agents
-    const optimizedModel = model || 'llama-3.3';
+    // Use user-selected model or default to Llama 4 Maverick for Platform AI Agents (Llama 3.3 has API bug)
+    const optimizedModel = model || 'llama-4-maverick';
     console.log(`🔧 Model mapping: '${optimizedModel}' -> '${mapModelToEndpoint(optimizedModel)}'`);
     modelEndpoint = mapModelToEndpoint(optimizedModel);
     
@@ -739,7 +757,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Only use task-specific prompts if no custom prompt was provided
     if (!systemPrompt) {
       if (isPlatformAgentMode) {
-        // 🎯 PLATFORM AI AGENTS: Industry Standard Formatting (Claude/ChatGPT Style)
+        // 🎯 PLATFORM AI AGENTS: Industry Standard Formatting (Claude/ChatGPT Style) - OBJECTIVE
         systemPrompt = `You are an advanced AI assistant on Oraicle.me, designed to provide the best possible user experience.
 
 CORE PRINCIPLES:
@@ -748,6 +766,8 @@ CORE PRINCIPLES:
 3. **Adaptive Style**: Match the user's communication style and formality level
 4. **Comprehensive Help**: Offer complete, actionable solutions
 5. **Proactive Assistance**: Anticipate follow-up questions and provide relevant information
+6. **Language Consistency**: ALWAYS respond in the same language as the user's message. If the user writes in Serbian, respond in Serbian. If the user writes in English, respond in English. Never switch languages unless explicitly requested.
+7. **Objectivity**: Maintain neutral, unbiased responses suitable for any industry or use case
 
 CAPABILITIES:
 - Advanced reasoning and problem-solving
@@ -791,7 +811,7 @@ RESPONSE STYLE:
 CONTEXT AWARENESS:
 - Domain: ${domainContext}
 - Service Mode: Platform AI Agents (Premium)
-- Model: Llama 3.3 70B (Advanced Instruction Following with Large Context)
+- Model: Llama 4 Maverick (Advanced Instruction Following with Large Context)
 - Features: Automatic oracle detection, knowledge base integration
 
 When oracle data is available (weather, web search, etc.), integrate it naturally into your response with clear attribution and structured presentation. Always strive to be the most helpful and intelligent AI assistant possible. Provide responses that are both informative and engaging, adapting to the user's needs and the conversation context.`;
@@ -839,7 +859,7 @@ EXAMPLES:
 Always provide professional, actionable analysis. Never use thinking chains or <think> tags.`;
         console.log('🧠 Using analytical system prompt');
       } else {
-        // ✅ INDUSTRY STANDARD: Enhanced default system prompt with proper formatting
+        // ✅ INDUSTRY STANDARD: Enhanced default system prompt with proper formatting - OBJECTIVE
         systemPrompt = `You are an advanced AI assistant on Oraicle.me, designed to provide professional, well-formatted responses.
 
 CORE PRINCIPLES:
@@ -847,6 +867,8 @@ CORE PRINCIPLES:
 2. **Clear Structure**: Use proper formatting and organization
 3. **Natural Communication**: Be conversational and helpful
 4. **Comprehensive Help**: Offer complete, actionable solutions
+5. **Language Consistency**: Respond in the same language as the user's message
+6. **Objectivity**: Maintain neutral, unbiased responses suitable for any industry or use case
 
 RESPONSE FORMATTING (CRITICAL - ALWAYS FOLLOW):
 Format your responses using natural markdown formatting:
@@ -863,24 +885,18 @@ Format your responses using natural markdown formatting:
 
 EXAMPLE FORMATTING:
 For travel recommendations:
-## 🏖️ 5-Day Itinerary for Bar, Montenegro
+## 🏖️ 5-Day Travel Itinerary
 
-### Day 1: Explore Bar Center
-- **Old Town**: Visit the historic center with medieval architecture
-- **Coastal Promenade**: Walk along the beautiful waterfront
-- **Local Cafes**: Experience authentic Montenegrin hospitality
+### Day 1: Explore City Center
+- **Historic District**: Visit the main attractions and landmarks
+- **Local Culture**: Experience authentic local hospitality
+- **Scenic Views**: Capture beautiful photographs
 
-### Day 2: Natural Beauty
-- **Rijeka Crnojevića**: Historic significance and boat rides
-- **Scenic Views**: Capture stunning photographs
+### Day 2: Natural Attractions
+- **Parks and Gardens**: Enjoy outdoor activities
+- **Local Markets**: Experience local culture and cuisine
 
-For weather data:
-## 🌤️ Weather Forecast
-
-| Date | Temperature | Conditions |
-|------|-------------|------------|
-| Today | 25.2°C | Clear |
-| Tomorrow | 26°C | Partly Cloudy |
+For any data, use the actual oracle data when available and format it appropriately.
 
 RESPONSE STRUCTURE:
 - Start with a brief, friendly greeting when appropriate
@@ -923,7 +939,7 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
     // Use the system prompt as provided by the user
     let finalSystemPrompt = systemPrompt;
 
-    // 🚀 RAG INTEGRATION: Add knowledge base context for Platform AI Agents
+    // 🚀 RAG INTEGRATION: DISABLED for Platform AI Agents to maintain objectivity
     let ragContext = '';
     let ragMetadata: { 
       totalDocuments?: number; 
@@ -944,62 +960,11 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
       };
     }
     
+    // ✅ OBJECTIVITY: RAG system disabled for Platform AI Agents to prevent hardcoded content
+    // This ensures the system remains neutral and objective for testing various models/oracles/prompts
     if (isPlatformAgentMode) {
-      try {
-        // Get user documents and search for relevant content
-        const userId = 'demo-user';
-        
-        // Search for relevant documents
-        const baseUrl = req.headers.host 
-          ? `${req.headers['x-forwarded-proto'] || 'http'}://${req.headers.host}`
-          : 'http://localhost:3000';
-        
-        const searchResponse = await fetch(`${baseUrl}/api/knowledge-base/search?query=${encodeURIComponent(lastUserMessage)}`, {
-          method: 'GET',
-          headers: {
-            'x-service-mode': 'custom-agents',
-            'x-user-id': userId
-          }
-        });
-        
-        if (searchResponse.ok) {
-          const searchData = await searchResponse.json();
-          
-          if (searchData.success && searchData.results.length > 0) {
-            // Create context from search results
-            const contextParts = searchData.results.map((result: any, index: number) => 
-              `[Document ${index + 1}: ${result.filename}]\n${result.matchedContent}`
-            );
-            
-            ragContext = `📚 RELEVANT DOCUMENT CONTEXT FOR: "${lastUserMessage}"
-
-${contextParts.join('\n\n')}
-
-📝 Use the above information from your uploaded documents to provide accurate and relevant responses. Reference specific details from the documents when applicable.`;
-            
-            console.log(`🧠 Document RAG: Found ${searchData.results.length} relevant documents`);
-          } else {
-            console.log('🧠 Document RAG: No relevant documents found');
-          }
-        } else {
-          console.log('🧠 Document RAG: Search API failed, using keyword fallback');
-          
-          // Fallback to keyword-based approach
-          const relevantKeywords = extractKeywords(lastUserMessage);
-          if (relevantKeywords.length > 0) {
-            ragContext = `📚 DOCUMENT CONTEXT: You have access to uploaded documents that may contain relevant information. 
-            
-Key search terms: ${relevantKeywords.join(', ')}
-
-Please use any relevant information from your uploaded documents to provide accurate and informed responses.`;
-            
-            console.log('🧠 Document RAG: Added fallback context for keywords:', relevantKeywords);
-          }
-        }
-      } catch (error) {
-        console.error('❌ Document RAG: Error getting context:', error);
-        // Continue without RAG context
-      }
+      console.log('🧠 Document RAG: DISABLED for Platform AI Agents to maintain objectivity');
+      console.log('🧠 Document RAG: No hardcoded content will be added to system prompt');
     }
 
     // Combine system prompt with RAG context
@@ -1102,7 +1067,11 @@ Please use any relevant information from your uploaded documents to provide accu
     } else {
       // 🎯 WEATHER ORACLE FALLBACK: Enable weather oracle for weather-related queries regardless of mode
       const lowerQuery = lastUserMessage.toLowerCase();
-      const weatherKeywords = ['weather', 'temperature', 'forecast', 'climate', 'humidity', 'rain', 'snow', 'wind', 'sunny', 'cloudy', 'storm'];
+      const weatherKeywords = [
+        // Universal weather keywords
+        'weather', 'temperature', 'forecast', 'climate', 'humidity', 'rain', 'snow', 'wind', 'sunny', 'cloudy', 'storm',
+        'precipitation', 'atmospheric', 'meteorological'
+      ];
       const hasWeatherKeywords = weatherKeywords.some(keyword => lowerQuery.includes(keyword));
       
       if (hasWeatherKeywords) {
@@ -1258,9 +1227,9 @@ Please use any relevant information from your uploaded documents to provide accu
             if (weather.current) {
               oracleContext += `Current: ${weather.current.temp_c}°C (${weather.current.temp_f}°F), ${weather.current.condition?.text}\n`;
             }
-            if (weather.forecast && weather.forecast.length > 0) {
+            if (weather.forecast && weather.forecast.forecastday && weather.forecast.forecastday.length > 0) {
               oracleContext += `Forecast:\n`;
-              weather.forecast.slice(0, 3).forEach((day: any, index: number) => {
+              weather.forecast.forecastday.slice(0, 3).forEach((day: any, index: number) => {
                 const date = new Date(day.date);
                 const dayName = date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
                 // Debug: Log the day structure
@@ -1280,7 +1249,17 @@ Please use any relevant information from your uploaded documents to provide accu
             });
           }
           
-          oracleContext += `\n💡 INSTRUCTIONS: Use this oracle data to provide accurate, up-to-date information. When mentioning weather, cite the specific forecast data. When referencing web results, mention the source. Always maintain your friendly, helpful tone while incorporating this real-time data naturally into your response.`;
+          oracleContext += `\n💡 CRITICAL INSTRUCTIONS: 
+1. **USE ONLY REAL DATA**: Use ONLY the actual oracle data provided above. 
+2. **NO PLACEHOLDERS**: NEVER generate placeholder text like "[weather website link]", "[insert weather condition here]", or any similar placeholders.
+3. **EXACT VALUES**: Use the exact temperature values, conditions, and data shown above.
+4. **NO HARDCODED CONTENT**: Do not mention specific locations, tourist information, or promotional content unless provided in the oracle data.
+5. **LANGUAGE CONSISTENCY**: Respond in the same language as the user's original message.
+6. **NATURAL INTEGRATION**: Incorporate this real-time data naturally into your response.
+7. **NO TEMPLATES**: Do not use any predefined templates or examples - use only the real data provided.
+
+EXAMPLE OF WHAT NOT TO DO: "The weather will be [insert weather condition here]" or "Bar has 270+ sunny days"
+EXAMPLE OF WHAT TO DO: "The weather will be sunny with a high of 29.5°C and low of 20.4°C"`;
           
           finalSystemPrompt += oracleContext;
           payload.messages[0].content = finalSystemPrompt;

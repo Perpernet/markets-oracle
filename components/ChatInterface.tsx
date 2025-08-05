@@ -522,6 +522,76 @@ const StopButton: React.FC<{
   );
 };
 
+// Tool-supported models for Platform AI Agents
+const platformToolSupportedModels = [
+  {
+    id: 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8',
+    name: '🚀 Llama 4 Maverick',
+    provider: 'Meta',
+    description: 'Massive context window model for long document processing'
+  },
+  {
+    id: 'Qwen/Qwen3-235B-A22B-Thinking-2507',
+    name: '🧠 Qwen3 235B Thinking',
+    provider: 'Qwen',
+    description: 'Latest Qwen model with thinking capabilities and advanced reasoning'
+  },
+  {
+    id: 'deepseek-ai/DeepSeek-R1-0528',
+    name: '🔍 DeepSeek R1',
+    provider: 'DeepSeek',
+    description: 'Advanced reasoning model for complex problem solving'
+  },
+  {
+    id: 'deepseek-ai/DeepSeek-R1',
+    name: '🔍 DeepSeek R1 Base',
+    provider: 'DeepSeek',
+    description: 'Base DeepSeek model for general reasoning tasks'
+  },
+  {
+    id: 'mistralai/Mistral-Large-Instruct-2411',
+    name: '🌪️ Mistral Large',
+    provider: 'Mistral',
+    description: 'Large Mistral model for advanced reasoning and analysis'
+  },
+  {
+    id: 'mistralai/Ministral-8B-Instruct-2410',
+    name: '🌪️ Mistral Ministral',
+    provider: 'Mistral',
+    description: 'Efficient Mistral model with tool support'
+  },
+  {
+    id: 'Qwen/Qwen3-235B-A22B-FP8',
+    name: '🧠 Qwen3 235B FP8',
+    provider: 'Qwen',
+    description: 'High-performance Qwen model with FP8 optimization'
+  },
+  {
+    id: 'Intel/Qwen3-Coder-480B-A35B-Instruct-int4-mixed-ar',
+    name: '💻 Qwen3 Coder',
+    provider: 'Intel',
+    description: 'Specialized coding model with advanced tool support'
+  },
+  {
+    id: 'google/gemma-3-27b-it',
+    name: '💎 Gemma 3 27B',
+    provider: 'Google',
+    description: 'Google\'s advanced Gemma model with instruction tuning'
+  },
+  {
+    id: 'bespokelabs/Bespoke-Stratos-32B',
+    name: '🎯 Bespoke Stratos',
+    provider: 'Bespoke Labs',
+    description: 'Specialized model for targeted applications'
+  },
+  {
+    id: 'CohereForAl/aya-expanse-32b',
+    name: '🌟 Aya Expanse',
+    provider: 'Cohere',
+    description: 'Cohere\'s expansive model with broad capabilities'
+  }
+];
+
 const ChatInterface: React.FC = () => {
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -559,6 +629,7 @@ const ChatInterface: React.FC = () => {
   const [newPromptName, setNewPromptName] = useState<string>('');
   const [newPromptDescription, setNewPromptDescription] = useState<string>('');
   const [hasDocumentSessions, setHasDocumentSessions] = useState<boolean>(false);
+  const [showPlatformModelDropdown, setShowPlatformModelDropdown] = useState<boolean>(false);
 
   // Advanced Settings State with persistence
   const [temperature, setTemperature] = useState<number>(() => {
@@ -1309,6 +1380,82 @@ const ChatInterface: React.FC = () => {
           ) : (
             // Platform AI Agents Mode - Show Knowledge Base Upload
             <>
+              {/* Model Selector for Platform AI Agents - Only Tool-Supported Models */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
+                  AI Model (Tool-Supported)
+                </label>
+                <div className="bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-600 rounded-lg p-4">
+                  <div className="flex items-center space-x-2 mb-3">
+                    <div className="p-1.5 rounded-lg bg-purple-100 dark:bg-purple-900/50">
+                      <Shield className="w-4 h-4 text-purple-600 dark:text-purple-400" />
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-medium text-gray-900 dark:text-white">
+                        Platform AI Model
+                      </h4>
+                      <p className="text-xs text-gray-600 dark:text-gray-400">
+                        Select a model that supports tools and function calling
+                      </p>
+                    </div>
+                  </div>
+                  
+                  {/* Model Dropdown */}
+                  <div className="relative">
+                    <button
+                      onClick={() => setShowPlatformModelDropdown(!showPlatformModelDropdown)}
+                      className="w-full flex items-center justify-between p-3 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg text-left hover:border-purple-400 dark:hover:border-purple-400 transition-colors"
+                    >
+                      <div className="flex items-center space-x-3">
+                        <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                        <span className="text-sm font-medium text-gray-900 dark:text-white">
+                          {selectedModel || '🚀 Llama 4 Maverick'}
+                        </span>
+                      </div>
+                      <ChevronDown className="w-4 h-4 text-gray-400" />
+                    </button>
+                    
+                    {/* Dropdown Menu */}
+                    {showPlatformModelDropdown && (
+                      <div className="absolute z-50 w-full mt-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg max-h-60 overflow-y-auto">
+                        {platformToolSupportedModels.map((model) => (
+                          <button
+                            key={model.id}
+                            onClick={() => {
+                              setSelectedModel(model.id);
+                              setShowPlatformModelDropdown(false);
+                            }}
+                            className="w-full flex items-center justify-between p-3 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors border-b border-gray-100 dark:border-gray-700 last:border-b-0"
+                          >
+                            <div className="flex items-center space-x-3">
+                              <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                              <span className="text-sm font-medium text-gray-900 dark:text-white">
+                                {model.name}
+                              </span>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                              <span className="text-xs text-gray-500 dark:text-gray-400">
+                                {model.provider}
+                              </span>
+                              <span className="text-xs bg-purple-100 dark:bg-purple-900/50 text-purple-600 dark:text-purple-400 px-2 py-1 rounded">
+                                Tools
+                              </span>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  
+                  {/* Info Text */}
+                  <div className="mt-3 p-2 bg-purple-50 dark:bg-purple-900/20 rounded border border-purple-200 dark:border-purple-800">
+                    <p className="text-xs text-purple-700 dark:text-purple-300">
+                      🔧 Only models that support tools and function calling are shown for Platform AI Agents.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
               {/* Knowledge Base Upload */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">

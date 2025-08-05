@@ -136,6 +136,7 @@ async function handleFileUpload(
     }
 
     console.log(`✅ Content extracted: ${content.length} characters`);
+    console.log(`📊 File size from frontend: ${file.size} bytes`);
 
     // Generate document ID
     const documentId = `doc_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -147,7 +148,7 @@ async function handleFileUpload(
       id: documentId,
       name: file.name,
       type: file.type || 'text/plain',
-      size: file.size || content.length,
+      size: file.size || 0, // Use actual file size from frontend
       chunks: Math.ceil(content.length / 1024), // Estimate chunks
       uploadedAt: new Date().toISOString(),
       status: 'indexed',

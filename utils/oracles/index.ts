@@ -157,11 +157,12 @@ export function analyzeQuery(query: string): {
     requiresRealTimeData = true;
   }
   
-  // Weather domain detection
+  // Weather domain detection (Universal)
   if (lowerQuery.includes('weather') || lowerQuery.includes('temperature') || 
       lowerQuery.includes('forecast') || lowerQuery.includes('climate') || lowerQuery.includes('humidity') ||
       lowerQuery.includes('rain') || lowerQuery.includes('snow') || lowerQuery.includes('wind') ||
-      lowerQuery.includes('sunny') || lowerQuery.includes('cloudy') || lowerQuery.includes('storm')) {
+      lowerQuery.includes('sunny') || lowerQuery.includes('cloudy') || lowerQuery.includes('storm') ||
+      lowerQuery.includes('precipitation') || lowerQuery.includes('atmospheric') || lowerQuery.includes('meteorological')) {
     domain = 'weather';
     requiresRealTimeData = true;
   }

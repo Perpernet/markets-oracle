@@ -2,21 +2,6 @@ import { getTokenLimitsForModel } from '../utils/modelTokenLimits';
 
 export const models = [
   {
-    id: "meta-llama/Llama-3.3-70B-Instruct",
-    name: "🦙 Llama 3.3 70B",
-    description: "Meta's latest Llama 3.3 model with advanced instruction following - PRIMARY MODEL",
-    maxTokens: 4000,
-    contextWindow: 128000,
-    systemInstruction: "You are Llama 3.3 70B, an advanced AI assistant with excellent instruction following capabilities.",
-    category: "LARGE",
-    tags: ["llama", "advanced", "instruction", "primary"],
-    capabilities: ["Advanced reasoning", "Task completion", "Information synthesis", "Instruction following"],
-    specialties: ["general-purpose", "reasoning", "instruction-following"],
-    defaults: { temperature: 0.4, topP: 0.9 },
-    provider: 'meta-llama',
-    cost: { input: 0.00088, output: 0.00088 }
-  },
-  {
     id: "meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8",
     name: "🚀 Llama 4 Maverick",
     description: "Massive context window model for long document processing",
@@ -29,37 +14,22 @@ export const models = [
     specialties: ["document-analysis", "research", "long-form-content"],
     defaults: { temperature: 0.4, topP: 0.9 },
     provider: 'meta-llama',
-    cost: { input: 0.0008, output: 0.0016 }
+    cost: { input: 0.0005, output: 0.0005 }
   },
   {
-    id: "Qwen/Qwen3-235B-A22B-Thinking-2507",
-    name: "🧠 Qwen3 235B Thinking",
-    description: "Latest Qwen model with thinking capabilities and advanced reasoning",
+    id: "mistralai/Mistral-Large-Instruct-2411",
+    name: "🌪️ Mistral Large",
+    description: "High-performance model with excellent language understanding",
     maxTokens: 4000,
-    contextWindow: 32000,
-    systemInstruction: "You are Qwen3 235B Thinking, an advanced AI assistant with thinking capabilities.",
+    contextWindow: 128000,
+    systemInstruction: "You are Mistral Large, a high-performance AI assistant with excellent language understanding.",
     category: "LARGE",
-    tags: ["qwen", "thinking", "advanced"],
-    capabilities: ["Advanced reasoning", "Thinking processes", "Complex analysis"],
-    specialties: ["reasoning", "thinking", "analysis"],
+    tags: ["high-performance", "language", "understanding"],
+    capabilities: ["Language understanding", "High performance", "Versatile"],
+    specialties: ["language-processing", "versatility", "performance"],
     defaults: { temperature: 0.3, topP: 0.9 },
-    provider: 'Qwen',
-    cost: { input: 0.000936, output: 0.000936 }
-  },
-  {
-    id: "meta-llama/Llama-3.2-90B-Vision-Instruct",
-    name: "🖼️ Llama 3.2 Vision",
-    description: "Advanced vision model for image analysis and understanding",
-    maxTokens: 4000,
-    contextWindow: 16000,
-    systemInstruction: "You are a vision AI assistant. Analyze images and provide detailed insights.",
-    category: "VISION",
-    tags: ["vision", "image-analysis", "multimodal"],
-    capabilities: ["Image analysis", "Visual reasoning", "Object detection"],
-    specialties: ["computer-vision", "image-understanding"],
-    defaults: { temperature: 0.3, topP: 0.9 },
-    provider: 'meta-llama',
-    cost: { input: 0.001, output: 0.002 }
+    provider: 'mistralai',
+    cost: { input: 0.0005, output: 0.0005 }
   }
 ];
 

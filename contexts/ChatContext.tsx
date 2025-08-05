@@ -141,9 +141,8 @@ interface ChatContextType {
   setIsLoading: (loading: boolean) => void;
 }
 
-// Default models to use when API fails - updated with Llama 3.3 as primary
+// Default models to use when API fails - updated with Llama 4 Maverick as primary
 const DEFAULT_MODELS: Model[] = [
-  { id: 'meta-llama/Llama-3.3-70B-Instruct', name: '🦙 Llama 3.3 70B', provider: 'Meta', contextSize: 128000, specialties: ['general', 'instruction-following'] },
   { id: 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8', name: '🚀 Llama 4 Maverick', provider: 'Meta', contextSize: 430000, specialties: ['general', 'long-documents'] },
   { id: 'qwen-coder', name: 'Qwen Coder', provider: 'Qwen', contextSize: 128000, specialties: ['coding', 'code-generation'] },
   { id: 'deepseek-r1', name: 'DeepSeek R1', provider: 'DeepSeek', contextSize: 32768, specialties: ['reasoning', 'problem-solving'] },
@@ -179,7 +178,7 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
   const [isNewConversation, setIsNewConversation] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [availableModels, setAvailableModels] = useState<Model[]>(DEFAULT_MODELS);
-  const [selectedModel, setSelectedModel] = useState<string | ModelType>('meta-llama/Llama-3.3-70B-Instruct');
+  const [selectedModel, setSelectedModel] = useState<string | ModelType>('meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8');
   const [enabledOracles, setEnabledOracles] = useState<string[]>([]);
   const [tokenUsage, setTokenUsage] = useState({
     input: 0,
