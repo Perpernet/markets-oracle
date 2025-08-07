@@ -2,32 +2,32 @@
 const nextConfig = {
   reactStrictMode: true,
   
-  // Image configuration
+  // Image configuration for production
   images: {
-    domains: ['localhost'],
+    domains: ['localhost', 'cdn.weatherapi.com', 'api.weatherapi.com'],
     unoptimized: true, // Disable image optimization to avoid issues
   },
   
-  // Disable ESLint during build for faster deployment
+  // Production build optimizations
   eslint: {
-    ignoreDuringBuilds: true,
+    ignoreDuringBuilds: true, // Disable ESLint during build for faster deployment
   },
   
-  // Disable TypeScript checking during build
   typescript: {
-    ignoreBuildErrors: true,
+    ignoreBuildErrors: true, // Disable TypeScript checking during build
   },
   
-  // Disable static generation for problematic pages
+  // Production settings
   trailingSlash: false,
+  poweredByHeader: false, // Remove X-Powered-By header for security
   
-  // Disable CSS optimization that requires critters
+  // Experimental features
   experimental: {
     optimizeCss: false,
     scrollRestoration: false,
   },
   
-  // Simple webpack configuration
+  // Webpack configuration for production
   webpack: (config, { dev, isServer }) => {
     // Handle PDF.js dependencies
     config.resolve.fallback = {
@@ -36,7 +36,47 @@ const nextConfig = {
       path: false,
     };
     
+    // Production optimizations
+    if (!dev) {
+      config.optimization = {
+        ...config.optimization,
+        splitChunks: {
+          chunks: 'all',
+          cacheGroups: {
+            vendor: {
+              test: /[\\/]node_modules[\\/]/,
+              name: 'vendors',
+              chunks: 'all',
+            },
+          },
+        },
+      };
+    }
+    
     return config;
+  },
+  
+  // Headers for security
+  async headers() {
+    return [
+      {
+        source: '/(.*)',
+        headers: [
+          {
+            key: 'X-Frame-Options',
+            value: 'DENY',
+          },
+          {
+            key: 'X-Content-Type-Options',
+            value: 'nosniff',
+          },
+          {
+            key: 'Referrer-Policy',
+            value: 'origin-when-cross-origin',
+          },
+        ],
+      },
+    ];
   },
 };
 

@@ -5,6 +5,29 @@
     },
     "pages/api/oracles/weather.ts": {
       "maxDuration": 30
+    },
+    "pages/api/oracles/web-search.ts": {
+      "maxDuration": 30
+    },
+    "pages/api/oracles/brave-search.ts": {
+      "maxDuration": 30
+    },
+    "pages/api/upload.ts": {
+      "maxDuration": 30
+    },
+    "pages/api/models/list.ts": {
+      "maxDuration": 30
+    },
+    "pages/api/config/management.ts": {
+      "maxDuration": 30
     }
+  },
+  "build": {
+    "env": {
+      "NODE_ENV": "production"
+    }
+  },
+  "env": {
+    "NODE_ENV": "production"
   }
 } 

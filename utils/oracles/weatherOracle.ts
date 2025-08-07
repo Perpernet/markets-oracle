@@ -81,7 +81,8 @@ export class WeatherOracle implements OracleInterface {
       }
 
       // Extract location and determine weather type
-      const location = this.extractLocation(query);
+      const locationRestrictions = options?.filters?.locationRestrictions || [];
+      const location = this.extractLocation(query, locationRestrictions);
       const weatherType = this.determineWeatherType(query, options);
       
       // Prepare API parameters
@@ -258,30 +259,92 @@ export class WeatherOracle implements OracleInterface {
     };
   }
 
-  private extractLocation(query: string): string {
-    // Common location patterns
-    const patterns = [
-      /(?:weather|forecast|temperature|climate)\s+(?:in|for|at)?\s*([^,]+?)(?:\s|$|,)/i,
-      /(?:in|at|for)\s+([^,]+?)(?:\s|$|,)/i,
-      /([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)/g, // Capitalized words (potential city names)
+  private extractLocation(query: string, locationRestrictions?: string[]): string {
+    // Common location words to filter out
+    const filterWords = [
+      'The', 'And', 'Or', 'For', 'With', 'From', 'This', 'That', 'What', 'When', 'Where', 'Why', 'How',
+      'I\'m', 'I\'ll', 'I\'ve', 'I\'d', 'You\'re', 'You\'ll', 'You\'ve', 'You\'d', 'He\'s', 'She\'s', 'It\'s', 'We\'re', 'They\'re',
+      'Don\'t', 'Doesn\'t', 'Didn\'t', 'Can\'t', 'Couldn\'t', 'Wouldn\'t', 'Shouldn\'t', 'Won\'t', 'Haven\'t', 'Hasn\'t', 'Hadn\'t',
+      'Isn\'t', 'Aren\'t', 'Wasn\'t', 'Weren\'t', 'Coming', 'Going', 'Traveling', 'Visiting', 'Today', 'Tomorrow', 'Next',
+      'Week', 'Month', 'Year', 'Days', 'Hours', 'Minutes', 'Please', 'Send', 'Me', 'Like', 'Ecast', 'Weather', 'Forecast',
+      'Temperature', 'Climate', 'Business', 'There', 'Will', 'Stay', 'Send', 'Me', 'Some', 'Plan', 'Days', 'Hours'
     ];
 
+    // Extract all capitalized words
+    const words = query.split(/\s+/);
+    const capitalizedWords = words.filter(word => 
+      word.length > 2 && 
+      /^[A-Z]/.test(word) && 
+      !filterWords.includes(word) &&
+      !word.includes('?') &&
+      !word.includes('!') &&
+      !word.includes('.')
+    );
+
+    // Look for specific patterns first
+    const patterns = [
+      // "in [Location]"
+      /in\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*?)(?:\s|$|,|\.|\?|!)/i,
+      // "to [Location]"
+      /to\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*?)(?:\s|$|,|\.|\?|!)/i,
+      // "at [Location]"
+      /at\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*?)(?:\s|$|,|\.|\?|!)/i,
+      // "for [Location]"
+      /for\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*?)(?:\s|$|,|\.|\?|!)/i
+    ];
+
+    // Try pattern matching first
     for (const pattern of patterns) {
       const match = query.match(pattern);
       if (match && match[1]) {
-        return match[1].trim();
+        const location = match[1].trim();
+        // Clean up and take first 2 words max
+        const cleanLocation = location.split(/\s+/).slice(0, 2).join(' ');
+        
+        // Apply location restrictions if provided
+        if (locationRestrictions && locationRestrictions.length > 0) {
+          const matchingRestriction = locationRestrictions.find(restriction => {
+            const restrictionLower = restriction.toLowerCase();
+            const extractedLower = cleanLocation.toLowerCase();
+            return extractedLower.includes(restrictionLower) || restrictionLower.includes(extractedLower);
+          });
+          
+          if (matchingRestriction) {
+            return matchingRestriction;
+          } else {
+            // Use first restriction as fallback
+            return locationRestrictions[0];
+          }
+        }
+        
+        return cleanLocation;
       }
     }
 
-    // Fallback: extract any capitalized words that might be locations
-    const words = query.split(/\s+/);
-    const potentialLocations = words.filter(word => 
-      word.length > 2 && 
-      /^[A-Z]/.test(word) && 
-      !['The', 'And', 'Or', 'For', 'With', 'From', 'This', 'That', 'What', 'When', 'Where', 'Why', 'How'].includes(word)
-    );
+      // If no pattern match, use the first capitalized word
+  if (capitalizedWords.length > 0) {
+    const fallbackLocation = capitalizedWords[0];
+    
+    // Apply location restrictions to fallback extraction
+    if (locationRestrictions && locationRestrictions.length > 0) {
+      const matchingRestriction = locationRestrictions.find(restriction => {
+        const restrictionLower = restriction.toLowerCase();
+        const fallbackLower = fallbackLocation.toLowerCase();
+        return fallbackLower.includes(restrictionLower) || restrictionLower.includes(fallbackLower);
+      });
+      
+      if (matchingRestriction) {
+        return matchingRestriction;
+      } else {
+        // Use first restriction as fallback
+        return locationRestrictions[0];
+      }
+    }
+    
+    return fallbackLocation;
+  }
 
-    return potentialLocations.join(' ') || '';
+    return query.trim();
   }
 
   private determineWeatherType(query: string, options?: OracleOptions): 'current' | 'forecast' | 'astronomy' {

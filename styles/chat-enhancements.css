@@ -266,14 +266,15 @@
   left: 100%;
 }
 
-/* Professional input focus effects */
+/* Professional input focus effects - Industry Standard */
 .modern-input {
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .modern-input:focus-within {
   transform: translateY(-1px);
-  box-shadow: 0 8px 25px rgba(59, 130, 246, 0.15);
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.12);
+  border-color: rgba(59, 130, 246, 0.4);
 }
 
 /* Smooth loading animations */
@@ -402,10 +403,25 @@ kbd {
   
   .modern-input:focus-within {
     transform: none;
+    box-shadow: 0 2px 8px rgba(59, 130, 246, 0.1);
   }
   
   .message-bubble:hover {
     transform: none;
+  }
+}
+
+/* Industry-standard input field styling */
+.modern-input textarea {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+@media (min-width: 640px) {
+  .modern-input textarea {
+    font-size: 16px;
+    line-height: 1.5;
   }
 }
 

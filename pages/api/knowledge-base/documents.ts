@@ -43,6 +43,17 @@ export default async function handler(
     
     console.log(`✅ Found ${userDocuments.length} documents for user: ${userId}`);
 
+    // Add caching headers to reduce API calls
+    const etag = `"${userDocuments.length}-${userDocuments.reduce((sum, doc) => sum + doc.id.length, 0)}"`;
+    res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', 'public, max-age=30'); // Cache for 30 seconds
+    
+    // Check if client has cached version
+    const ifNoneMatch = req.headers['if-none-match'];
+    if (ifNoneMatch === etag) {
+      return res.status(304).end(); // Not Modified
+    }
+
     return res.status(200).json({
       success: true,
       documents: userDocuments,

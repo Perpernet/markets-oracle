@@ -388,8 +388,8 @@ class DynamicConfigManager {
         category: 'search',
         isActive: true,
         capabilities: {
-          domains: ['general', 'news', 'research', 'business', 'technology', 'health', 'education'],
-          dataTypes: ['web_pages', 'news', 'images', 'videos'],
+          domains: [],
+          dataTypes: [],
           reliability: 'high',
           latency: 'low',
           rateLimit: {
@@ -416,8 +416,8 @@ class DynamicConfigManager {
         category: 'data',
         isActive: true,
         capabilities: {
-          domains: ['finance', 'investment', 'trading', 'economics', 'cryptocurrency'],
-          dataTypes: ['stock_prices', 'market_data', 'financial_statements', 'crypto_prices', 'indices'],
+          domains: [],
+          dataTypes: [],
           reliability: 'high',
           latency: 'low',
           rateLimit: {
@@ -444,8 +444,8 @@ class DynamicConfigManager {
         category: 'data',
         isActive: true,
         capabilities: {
-          domains: ['weather', 'climate', 'travel', 'agriculture', 'outdoor_activities'],
-          dataTypes: ['current_weather', 'forecast', 'astronomy', 'air_quality', 'alerts'],
+          domains: [],
+          dataTypes: [],
           reliability: 'high',
           latency: 'low',
           rateLimit: {

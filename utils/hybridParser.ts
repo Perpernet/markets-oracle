@@ -98,14 +98,9 @@ export class HybridParser {
     ]
   };
 
-  // AI model selection based on content type
+  // Neutral AI model mapping - no hardcoded assumptions
   private aiModelMapping = {
-    'structured': 'meta-llama/Llama-3.3-70B-Instruct', // Fast, good for structured data
-    'semi-structured': 'deepseek-ai/DeepSeek-R1', // Balanced performance
-    'unstructured': 'mistralai/Mistral-Large-Instruct', // Best for complex understanding
-    'multilingual': 'Qwen/Qwen2.5-72B-Instruct', // Good multilingual support
-    'code': 'deepseek-ai/DeepSeek-Coder', // Specialized for code
-    'default': 'meta-llama/Llama-3.3-70B-Instruct'
+    'default': 'deepseek-ai/DeepSeek-R1'
   };
 
   static getInstance(): HybridParser {

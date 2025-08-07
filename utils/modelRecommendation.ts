@@ -36,48 +36,28 @@ export interface ModelRecommendation {
 }
 
 /**
- * Analyzes a user prompt to determine coding task characteristics
+ * Neutral prompt analysis - no hardcoded assumptions
  */
 export function analyzePrompt(prompt: string): PromptAnalysis {
-  // Detect programming languages
+  // Neutral analysis - no hardcoded task detection
   const detectedLanguages = detectLanguage(prompt);
   
-  // Determine primary task type
+  // Neutral task type - no hardcoded assumptions
   let primaryTaskType: CodingTaskType = 'general';
   
-  if (prompt.includes('debug') || prompt.includes('error') || prompt.includes('fix')) {
-    primaryTaskType = 'debugging';
-  } else if (prompt.includes('explain') || prompt.includes('how does') || prompt.includes('understand')) {
-    primaryTaskType = 'explanation';
-  } else if (prompt.includes('improve') || prompt.includes('optimize') || prompt.includes('refactor')) {
-    primaryTaskType = 'code-improvement';
-  } else if (prompt.includes('algorithm') || prompt.includes('data structure')) {
-    primaryTaskType = 'algorithm-design';
-  } else if (prompt.includes('generate') || prompt.includes('create code') || prompt.includes('write a function')) {
-    primaryTaskType = 'code-generation';
-  }
-  
-  // Estimate complexity
+  // Neutral complexity - no hardcoded assumptions
   let complexityLevel: ComplexityLevel = 'intermediate';
-  if (prompt.length < 100) complexityLevel = 'basic';
-  if (prompt.includes('advanced') || prompt.includes('complex')) complexityLevel = 'advanced';
-  if (prompt.includes('expert') || prompt.includes('sophisticated')) complexityLevel = 'expert';
   
-  // Determine context size needed
-  const contextSize = prompt.length > 1000 ? 'very-large' : 
-                     prompt.length > 500 ? 'large' : 
-                     prompt.length > 200 ? 'medium' : 'small';
+  // Neutral context size - no hardcoded assumptions
+  const contextSize = 'medium';
   
-  // Extract special requirements
-  const specialRequirements = [];
-  if (prompt.includes('performance') || prompt.includes('fast')) specialRequirements.push('performance');
-  if (prompt.includes('memory') || prompt.includes('efficient')) specialRequirements.push('memory-efficiency');
-  if (prompt.includes('security')) specialRequirements.push('security');
+  // No hardcoded special requirements
+  const specialRequirements: string[] = [];
   
   return {
     detectedLanguages,
     primaryTaskType,
-    secondaryTaskTypes: [], // Would require more sophisticated analysis
+    secondaryTaskTypes: [],
     complexityLevel,
     contextSize,
     specialRequirements
@@ -85,74 +65,24 @@ export function analyzePrompt(prompt: string): PromptAnalysis {
 }
 
 /**
- * Recommends the best model for a given coding task
+ * Neutral model recommendation - no hardcoded assumptions
  */
 export function recommendModels(analysis: PromptAnalysis): ModelRecommendation[] {
+  // No hardcoded model recommendations - let users choose
   const recommendations: ModelRecommendation[] = [];
   
-  // Calculate score for each model
+  // Return neutral recommendations
   models.forEach(model => {
-    let score = 50; // Base score
+    const recommendation: ModelRecommendation = {
+      modelId: model.id,
+      score: 50, // Neutral score
+      strengths: [],
+      weaknesses: [],
+      alternativeModels: []
+    };
     
-    // Adjust score based on language specialties
-    if (model.tags && analysis.detectedLanguages.some(lang =>
-        model.tags.includes(lang.toLowerCase()))) {
-      score += 15;
-    }
-    
-    // Adjust for task type
-    if (model.tags && model.tags.some(tag => 
-        tag.toLowerCase().includes(analysis.primaryTaskType.toLowerCase()))) {
-      score += 20;
-    }
-    
-    // Or check capabilities for task alignment
-    if (model.capabilities && analysis.primaryTaskType === 'code-generation' && 
-        model.capabilities.includes('Advanced code generation')) {
-      score += 20;
-    }
-    
-    // Adjust for context size
-    if (analysis.contextSize === 'very-large' && model.contextWindow >= 32000) {
-      score += 15;
-    } else if (analysis.contextSize === 'large' && model.contextWindow >= 16000) {
-      score += 10;
-    }
-    
-    // Determine strengths and weaknesses
-    const strengths = [];
-    const weaknesses = [];
-    
-    if (model.contextWindow >= 32000) {
-      strengths.push('Large context window for complex code');
-    } else {
-      weaknesses.push('Limited context window');
-    }
-    
-    // Add to recommendations if score is decent
-    if (score > 60) {
-      recommendations.push({
-        modelId: model.id,
-        score,
-        strengths,
-        weaknesses,
-        alternativeModels: []
-      });
-    }
+    recommendations.push(recommendation);
   });
   
-  // Sort by score and take top 3
-  const topRecommendations = recommendations
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 3);
-    
-  // Add alternative models
-  topRecommendations.forEach(rec => {
-    rec.alternativeModels = recommendations
-      .filter(r => r.modelId !== rec.modelId)
-      .slice(0, 2)
-      .map(r => r.modelId);
-  });
-  
-  return topRecommendations;
+  return recommendations;
 } 

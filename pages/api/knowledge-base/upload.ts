@@ -1,10 +1,10 @@
-// 📤 Knowledge Base Upload API
+// 🔥 Knowledge Base Upload API
 // Platform AI Agents - Industry Standard Document Upload
 
 import { NextApiRequest, NextApiResponse } from 'next';
 import { DocumentUploadResponse, DocumentStatus } from '../../../types/knowledgeBase';
-import { addDocumentToStorage } from '../../../utils/persistentDocumentStorage';
-import { industryStandardLlamaIndexManager } from '../../../utils/llamaindex/IndustryStandardLlamaIndexManager';
+import { documentProcessor } from '../../../utils/rag/DocumentProcessor';
+import { databaseManager } from '../../../utils/storage/DatabaseManager';
 
 // Global error handler for unhandled promise rejections
 process.on('unhandledRejection', (reason, promise) => {
@@ -19,7 +19,7 @@ process.on('uncaughtException', (error) => {
 /**
  * Knowledge Base Upload API
  * Platform AI Agents - Handle document uploads and processing
- * 
+ *
  * POST /api/knowledge-base/upload - Upload and process document
  */
 export default async function handler(
@@ -27,18 +27,10 @@ export default async function handler(
   res: NextApiResponse<DocumentUploadResponse>
 ) {
   try {
-    console.log('📤 Knowledge Base Upload API called');
+    console.log('🔥 Knowledge Base Upload API called');
 
-    // Only allow Platform AI Agents mode
-    const serviceMode = req.headers['x-service-mode'] || req.query.serviceMode;
-    if (serviceMode !== 'custom-agents') {
-      return res.status(403).json({
-        success: false,
-        status: 'error' as DocumentStatus,
-        message: 'Knowledge base upload is only available in Platform AI Agents mode',
-        error: 'SERVICE_MODE_REQUIRED'
-      });
-    }
+    // Neutral upload - no hardcoded service mode restrictions
+    // Let users upload in any mode they choose
 
     // Only allow POST method
     if (req.method !== 'POST') {
@@ -52,7 +44,7 @@ export default async function handler(
 
     // Get user ID from request
     const userId = req.headers['x-user-id'] as string || 'demo-user';
-    
+
     if (!userId) {
       return res.status(401).json({
         success: false,
@@ -62,17 +54,17 @@ export default async function handler(
       });
     }
 
-    console.log(`📤 Processing upload for user: ${userId}`);
+    console.log(`🔥 Processing upload for user: ${userId}`);
 
     // Handle file upload
     const uploadResult = await handleFileUpload(req, userId);
-    
+
     console.log('✅ Upload completed successfully');
     return res.status(200).json(uploadResult);
 
   } catch (error) {
     console.error('❌ Knowledge Base Upload API Error:', error);
-    
+
     return res.status(500).json({
       success: false,
       status: 'error' as DocumentStatus,
@@ -86,17 +78,17 @@ export default async function handler(
  * Handle file upload and processing
  */
 async function handleFileUpload(
-  req: NextApiRequest, 
+  req: NextApiRequest,
   userId: string
 ): Promise<DocumentUploadResponse> {
   const startTime = Date.now();
-  
+
   try {
-    console.log('🔍 Parsing request body...');
-    
+    console.log('📄 Parsing request body...');
+
     // Parse request body
     const { file, metadata } = req.body || {};
-    
+
     if (!file) {
       console.log('❌ No file in request body');
       return {
@@ -107,7 +99,7 @@ async function handleFileUpload(
       };
     }
 
-    console.log(`📤 Processing upload for user: ${userId}, file: ${file.name}`);
+    console.log(`📄 Processing upload for user: ${userId}, file: ${file.name}`);
 
     // Validate file
     if (!file.name || !file.content) {
@@ -120,216 +112,82 @@ async function handleFileUpload(
       };
     }
 
-    console.log('🔍 Extracting document content...');
+    console.log('📄 Creating file object for processing...');
 
-    // Process document content
-    const content = await extractDocumentContent(file);
-    
-    if (!content) {
-      console.log('❌ Failed to extract content');
+    // Create a file object for the document processor
+    const fileObject = {
+      name: file.name,
+      content: file.content,
+      type: file.type || 'text/plain',
+      size: file.size || file.content.length,
+    };
+
+    console.log('🚀 Processing document with advanced processor...');
+
+    // Process document with advanced processor
+    const processingResult = await documentProcessor.processDocument(
+      fileObject,
+      userId,
+      {
+        extractMetadata: true,
+        generateSummary: true,
+        preserveFormatting: true,
+      }
+    );
+
+    if (!processingResult.success) {
+      console.log('❌ Document processing failed:', processingResult.error);
       return {
         success: false,
         status: 'error' as DocumentStatus,
-        message: 'Failed to extract document content',
-        error: 'Document content extraction failed'
+        message: 'Document processing failed',
+        error: processingResult.error || 'PROCESSING_FAILED'
       };
     }
 
-    console.log(`✅ Content extracted: ${content.length} characters`);
-    console.log(`📊 File size from frontend: ${file.size} bytes`);
+    console.log('💾 Storing document in database...');
 
-    // Generate document ID
-    const documentId = `doc_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-
-    console.log('🔍 Storing document in simple storage...');
-
-    // Store document in simple storage
-    const document = {
-      id: documentId,
-      name: file.name,
-      type: file.type || 'text/plain',
-      size: file.size || 0, // Use actual file size from frontend
-      chunks: Math.ceil(content.length / 1024), // Estimate chunks
-      uploadedAt: new Date().toISOString(),
-      status: 'indexed',
-      content: content // Include actual content for search
-    };
-
-          // Add to shared storage
-      addDocumentToStorage(userId, document);
-      
-      // Process with LlamaIndex for semantic search (async, non-blocking)
-      try {
-        console.log('🧠 Processing document with LlamaIndex for semantic search...');
-        const llamaIndexResult = await industryStandardLlamaIndexManager.processDocument(
-          content,
-          userId,
-          documentId,
-          file.name
-        );
-        
-        if (llamaIndexResult.success) {
-          console.log(`✅ LlamaIndex processing completed: ${llamaIndexResult.chunks} chunks, ${llamaIndexResult.embeddings} embeddings`);
-        } else {
-          console.log('⚠️ LlamaIndex processing failed, will use keyword search fallback');
-        }
-      } catch (error) {
-        console.error('❌ LlamaIndex processing error:', error);
-        // Continue without LlamaIndex - keyword search will work as fallback
-      }
+    // Store in database
+    await databaseManager.storeDocument(processingResult.document!);
 
     const processingTime = Date.now() - startTime;
 
-    console.log(`✅ Document uploaded and processed successfully: ${documentId} (${processingTime}ms)`);
-    console.log(`📊 Estimated chunks: ${document.chunks}`);
+    console.log(`✅ File uploaded and processed successfully: ${file.name} (${processingTime}ms)`);
 
     return {
       success: true,
-      documentId: documentId,
       status: 'indexed' as DocumentStatus,
-      message: `Document uploaded and processed successfully (${document.chunks} chunks created)`,
-      processingTime
+      message: 'File uploaded and processed successfully',
+      document: {
+        id: processingResult.document!.id,
+        filename: processingResult.document!.metadata.filename,
+        status: 'indexed' as DocumentStatus,
+        uploadDate: processingResult.document!.createdAt,
+        metadata: processingResult.metadata,
+        processingTime,
+      }
     };
 
   } catch (error) {
-    console.error('❌ Upload processing error:', error);
-    const processingTime = Date.now() - startTime;
-    
+    console.error('❌ File upload processing error:', error);
     return {
       success: false,
       status: 'error' as DocumentStatus,
-      message: 'Upload processing failed',
-      error: error instanceof Error ? error.message : 'Unknown error',
-      processingTime
+      message: 'An error occurred during file processing',
+      error: error instanceof Error ? error.message : 'Unknown error'
     };
   }
 }
 
 /**
- * Extract content from uploaded file
+ * Generate a unique document ID
  */
-async function extractDocumentContent(file: any): Promise<string | null> {
-  try {
-    console.log(`🔍 Extracting content from file: ${file.name}, type: ${file.type}`);
-    
-    const fileType = file.type || 'text/plain';
-    
-    switch (fileType) {
-      case 'text/plain':
-      case 'text/markdown':
-        // Direct text content
-        console.log('📝 Processing as text file');
-        return file.content || '';
-        
-      case 'application/pdf':
-        // Use existing PDF processor
-        console.log('📄 Processing as PDF file');
-        return await processPDFContent(file);
-        
-      case 'application/json':
-      case 'text/json':
-        // Handle JSON vector embedding files
-        console.log('📊 Processing as JSON vector file');
-        return await processVectorJSONContent(file);
-        
-      case 'text/csv':
-        // Handle CSV vector embedding files
-        console.log('📊 Processing as CSV vector file');
-        return await processVectorCSVContent(file);
-        
-      default:
-        // Try to process as text if type is unknown
-        console.log(`⚠️ Unknown file type: ${fileType}, treating as text`);
-        return file.content || '';
-    }
-  } catch (error) {
-    console.error('❌ Content extraction error:', error);
-    return null;
-  }
+function generateDocumentId(filename: string): string {
+  const timestamp = Date.now();
+  const random = Math.random().toString(36).substr(2, 9);
+  const sanitizedFilename = filename.replace(/[^a-zA-Z0-9]/g, '_');
+  return `doc_${timestamp}_${random}_${sanitizedFilename}`;
 }
-
-/**
- * Process PDF content using existing PDF processor
- */
-async function processPDFContent(file: any): Promise<string> {
-  try {
-    console.log('📄 Processing PDF content...');
-    
-    // Simple PDF text extraction using pdf-parse
-    const pdfParse = require('pdf-parse');
-    
-    // Convert base64 to buffer
-    const buffer = Buffer.from(file.content, 'base64');
-    
-    // Parse PDF
-    const data = await pdfParse(buffer);
-    
-    if (data && data.text) {
-      console.log(`✅ PDF processed successfully: ${data.text.length} characters extracted`);
-      return data.text;
-    } else {
-      throw new Error('No text content found in PDF');
-    }
-  } catch (error) {
-    console.error('❌ PDF processing error:', error);
-    
-    // Fallback: return a simple message
-    return `PDF document: ${file.name} (content extraction failed - ${error instanceof Error ? error.message : 'Unknown error'})`;
-  }
-}
-
-/**
- * Process JSON vector embedding files
- */
-async function processVectorJSONContent(file: any): Promise<string> {
-  try {
-    console.log('📥 Processing JSON vector embedding file');
-    
-    // Parse JSON content
-    const jsonContent = file.content;
-    const vectorData = JSON.parse(jsonContent);
-    
-    // Validate basic structure
-    if (!vectorData.embeddings || !Array.isArray(vectorData.embeddings)) {
-      throw new Error('Invalid vector file format: missing embeddings array');
-    }
-    
-    const embeddingCount = vectorData.embeddings.length;
-    console.log(`✅ Successfully parsed JSON vector file with ${embeddingCount} embeddings`);
-    
-    return `Successfully processed vector embedding file with ${embeddingCount} embeddings. Vector data is ready for use in Platform AI Agents.`;
-  } catch (error) {
-    console.error('❌ Vector JSON processing error:', error);
-    return `Vector embedding file processing failed: ${error instanceof Error ? error.message : 'Unknown error'}`;
-  }
-}
-
-/**
- * Process CSV vector embedding files
- */
-async function processVectorCSVContent(file: any): Promise<string> {
-  try {
-    console.log('📥 Processing CSV vector embedding file');
-    
-    // Parse CSV content
-    const csvContent = file.content;
-    const lines = csvContent.split('\n').filter(line => line.trim());
-    
-    if (lines.length < 2) {
-      throw new Error('Invalid CSV format: missing header or data');
-    }
-    
-    const dataRows = lines.length - 1; // Exclude header
-    console.log(`✅ Successfully parsed CSV vector file with ${dataRows} data rows`);
-    
-    return `Successfully processed CSV vector embedding file with ${dataRows} data rows. Vector data is ready for use in Platform AI Agents.`;
-  } catch (error) {
-    console.error('❌ Vector CSV processing error:', error);
-    return `Vector CSV file processing failed: ${error instanceof Error ? error.message : 'Unknown error'}`;
-  }
-}
-
-// These functions are now handled by the documents API
 
 /**
  * Configure API for file uploads

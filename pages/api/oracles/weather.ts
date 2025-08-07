@@ -131,8 +131,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       });
     }
 
-    const { query, options = {} } = req.body;
-    console.log('🌤️ Weather Oracle Request:', { query, options });
+    const { query, options = {}, locationRestrictions = [] } = req.body;
+    console.log('🌤️ Weather Oracle Request:', { query, options, locationRestrictions });
 
     // Get API key from environment
     const apiKey = process.env.WEATHER_API_KEY;
@@ -149,31 +149,112 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const weatherType = determineWeatherType(query, options);
     console.log('🌤️ Weather request type:', weatherType);
 
-    // Extract and validate location
-    const location = extractLocationFromQuery(query);
-    console.log('🌤️ [TESTING] Extracted location for WeatherAPI:', location);
+    // ✅ USER-CONTROLLED LOCATION SELECTION: Prioritize user restrictions over query extraction
+    let extractedLocation = '';
+    let finalLocation = '';
     
-    if (!location || location.trim().length === 0) {
-      return res.status(400).json({
-        success: false,
-        error: 'Could not extract location from query',
-        suggestion: 'Please specify a location like "London", "New York", or "Tokyo"',
-        testing_info: {
-          received_query: query,
-          extracted_location: location,
-          issue: 'Empty or invalid location extracted',
-          expected_format: 'City, Country (e.g., "Bar, Montenegro")',
-          note: 'AI coders should implement their own location extraction logic'
-        },
-        timestamp: new Date().toISOString()
-      });
+    // If user has provided location restrictions, use those exclusively
+    if (locationRestrictions && locationRestrictions.length > 0) {
+      console.log('🌤️ USER-CONTROLLED: Using location restrictions:', locationRestrictions);
+      finalLocation = locationRestrictions[0]; // Use first restriction as primary
+      console.log('🌤️ USER-CONTROLLED: Selected location:', finalLocation);
+    } else {
+      // Only extract from query if no user restrictions provided
+      console.log('🌤️ NO USER RESTRICTIONS: Extracting location from query');
+      extractedLocation = extractLocationFromQuery(query);
+      
+      if (!extractedLocation || extractedLocation.trim().length === 0) {
+        return res.status(400).json({
+          success: false,
+          error: 'Could not extract location from query',
+          suggestion: 'Please specify a location like "London", "New York", or "Tokyo"',
+          testing_info: {
+            received_query: query,
+            extracted_location: extractedLocation,
+            issue: 'Empty or invalid location extracted',
+            expected_format: 'City, Country (e.g., "Bar, Montenegro")',
+            user_restrictions_provided: false
+          },
+          timestamp: new Date().toISOString()
+        });
+      }
+
+      // Validate location quality - prevent single short words that might be ambiguous
+      // But allow short locations if they appear in travel context
+      const isTravelContext = /coming|going|traveling|visiting|staying|trip|vacation|holiday/i.test(query);
+      const isShortLocation = extractedLocation.length < 3 || (extractedLocation.split(' ').length === 1 && extractedLocation.length < 4);
+      
+      if (isShortLocation && !isTravelContext) {
+        return res.status(400).json({
+          success: false,
+          error: 'Location too ambiguous',
+          suggestion: 'Please provide a more specific location like "Bar, Montenegro" or "New York City"',
+          testing_info: {
+            received_query: query,
+            extracted_location: extractedLocation,
+            issue: 'Location too short or ambiguous',
+            expected_format: 'City, Country or City, State',
+            travel_context_detected: isTravelContext,
+            user_restrictions_provided: false
+          },
+          timestamp: new Date().toISOString()
+        });
+      }
+      
+      finalLocation = extractedLocation;
+    }
+
+    // ✅ USER-CONTROLLED LOCATION ENFORCEMENT: Use user restrictions when provided
+    let triedLocations: string[] = [];
+    
+    if (locationRestrictions && locationRestrictions.length > 0) {
+      console.log('🌤️ USER-CONTROLLED: Location restrictions active:', locationRestrictions);
+      
+      // Try each restricted location sequentially until one works
+      for (const restriction of locationRestrictions) {
+        triedLocations.push(restriction);
+        console.log(`🌤️ USER-CONTROLLED: Trying restricted location: ${restriction}`);
+        
+        try {
+          // Test if this location works with WeatherAPI
+          const testParams = new URLSearchParams({
+            key: apiKey,
+            q: restriction,
+            aqi: 'yes'
+          });
+          
+          const testUrl = `http://api.weatherapi.com/v1/current.json?${testParams.toString()}`;
+          const testResponse = await fetch(testUrl, {
+            method: 'GET',
+            headers: { 'User-Agent': 'Oraicle-Weather-Oracle/1.0' },
+            signal: AbortSignal.timeout(5000) // 5 second timeout for testing
+          });
+          
+          if (testResponse.ok) {
+            finalLocation = restriction;
+            console.log(`🌤️ ✅ USER-CONTROLLED: Location restriction SUCCESS: ${restriction}`);
+            break;
+          } else {
+            console.log(`🌤️ ❌ USER-CONTROLLED: Location restriction FAILED: ${restriction} (${testResponse.status})`);
+          }
+        } catch (error) {
+          console.log(`🌤️ ❌ USER-CONTROLLED: Location restriction ERROR: ${restriction} - ${error instanceof Error ? error.message : 'Unknown error'}`);
+        }
+      }
+      
+      // If no restricted locations worked, throw error
+      if (!triedLocations.includes(finalLocation)) {
+        throw new Error(`USER-CONTROLLED ENFORCEMENT: No weather data available for any restricted locations: ${locationRestrictions.join(', ')}. Tried: ${triedLocations.join(', ')}`);
+      }
+    } else {
+      console.log('🌤️ NO USER RESTRICTIONS: Using extracted location:', finalLocation);
     }
 
     let weatherData: WeatherAPIResponse;
     let endpoint = '';
     let params = new URLSearchParams({
       key: apiKey,
-      q: location,
+      q: finalLocation,
       aqi: 'yes' // Include air quality data
     });
 
@@ -226,9 +307,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (response.status === 401) {
         throw new Error('Weather API authentication failed');
       } else if (response.status === 400) {
-        console.log('🌤️ [TESTING] WeatherAPI rejected location:', location);
-        console.log('🌤️ [TESTING] This indicates the location format is invalid for WeatherAPI');
-        throw new Error(`Invalid location "${location}" - WeatherAPI could not understand this location format`);
+        console.log('🌤️ WeatherAPI rejected location format');
+        if (locationRestrictions && locationRestrictions.length > 0) {
+          throw new Error(`STRICT ENFORCEMENT: Location "${finalLocation}" not recognized by WeatherAPI. Restricted locations: ${locationRestrictions.join(', ')}`);
+        } else {
+          throw new Error(`Invalid location "${finalLocation}" - WeatherAPI could not understand this location format`);
+        }
       } else if (response.status === 403) {
         throw new Error('Weather API quota exceeded or access denied');
       } else {
@@ -254,6 +338,31 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     weatherData = rawData as WeatherAPIResponse;
     console.log('🌤️ Weather data received for:', weatherData.location?.name || 'Unknown');
 
+    // ✅ USER-CONTROLLED LOCATION VALIDATION: Ensure we got the user's requested location
+    const receivedLocation = weatherData.location?.name?.toLowerCase() || '';
+    const expectedLocation = finalLocation.toLowerCase();
+    
+    // Check if the received location is significantly different from what we requested
+    if (receivedLocation && expectedLocation && 
+        !receivedLocation.includes(expectedLocation) && 
+        !expectedLocation.includes(receivedLocation) &&
+        receivedLocation.length > 3) {
+      
+      console.warn('🌤️ ⚠️ Location mismatch detected:', {
+        requested: finalLocation,
+        received: weatherData.location?.name,
+        country: weatherData.location?.country
+      });
+      
+      // If we have location restrictions, this is a critical error
+      if (locationRestrictions && locationRestrictions.length > 0) {
+        throw new Error(`USER-CONTROLLED ENFORCEMENT: Weather API returned data for "${weatherData.location?.name}" instead of requested location "${finalLocation}". This violates user location restrictions.`);
+      }
+      
+      // For non-restricted queries, log warning but continue
+      console.warn('🌤️ ⚠️ Location mismatch - continuing with received data');
+    }
+
     // Format the weather data for AI consumption with error handling
     let formattedResult: FormattedWeatherResult;
     try {
@@ -266,13 +375,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Return successful response with testing information
     return res.status(200).json({
       data: weatherData,
-      testing_info: {
-        received_query: query,
-        extracted_location: location,
-        weather_api_response: 'Success',
-        note: 'Location extraction worked correctly for WeatherAPI',
-        debugging_tip: 'Check the server logs for detailed [TESTING] information'
-      },
+                                      testing_info: {
+         received_query: query,
+         extracted_location: extractedLocation,
+         final_location: finalLocation,
+         location_restrictions: locationRestrictions,
+         user_controlled: locationRestrictions && locationRestrictions.length > 0 ? 'ACTIVE' : 'INACTIVE',
+         tried_locations: triedLocations,
+         weather_api_response: 'Success',
+         note: locationRestrictions && locationRestrictions.length > 0 
+           ? 'USER-CONTROLLED: Weather data only from user-selected locations' 
+           : 'No user restrictions - using extracted location from query',
+         debugging_tip: 'Check the server logs for detailed [TESTING] information'
+       },
       billing: {
         request_id: `oraicle_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         cost_usd: 0.005,
@@ -286,14 +401,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Return error with testing information
     return res.status(500).json({
       error: error instanceof Error ? error.message : 'Weather service error',
-      testing_info: {
-        received_query: req.body?.query || 'Unknown',
-        extracted_location: req.body?.query || 'Unknown',
-        issue: error instanceof Error ? error.message : 'Unknown error',
-        expected_format: 'City, Country (e.g., "Bar, Montenegro")',
-        note: 'AI coders should implement their own location extraction logic',
-        debugging_tip: 'Check the server logs for detailed [TESTING] information'
-      },
+             testing_info: {
+         received_query: req.body?.query || 'Unknown',
+         extracted_location: req.body?.query || 'Unknown',
+         location_restrictions: req.body?.locationRestrictions || [],
+         user_controlled: req.body?.locationRestrictions && req.body.locationRestrictions.length > 0 ? 'ACTIVE' : 'INACTIVE',
+         issue: error instanceof Error ? error.message : 'Unknown error',
+         expected_format: 'City, Country (e.g., "Bar, Montenegro")',
+         note: req.body?.locationRestrictions && req.body.locationRestrictions.length > 0 
+           ? 'USER-CONTROLLED: Weather data only from user-selected locations' 
+           : 'AI coders should implement their own location extraction logic',
+         debugging_tip: 'Check the server logs for detailed [TESTING] information'
+       },
       billing: {
         request_id: `oraicle_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
         cost_usd: 0,
@@ -321,22 +440,90 @@ export function determineWeatherType(query: string, options: any): string {
 }
 
 export function extractLocationFromQuery(query: string): string {
-  // ✅ OBJECTIVE: Generic location extraction for testing platform
-  const lowerQuery = query.toLowerCase();
+  // Remove common weather-related words that might interfere with location detection
+  const weatherWords = [
+    'weather', 'forecast', 'temperature', 'climate', 'sunny', 'rainy', 'cloudy', 'hot', 'cold',
+    'degrees', 'celsius', 'fahrenheit', 'humidity', 'wind', 'precipitation', 'storm', 'snow'
+  ];
   
-  // Check for common global location patterns
-  if (lowerQuery.includes('london')) return 'London, UK';
-  if (lowerQuery.includes('new york')) return 'New York, USA';
-  if (lowerQuery.includes('paris')) return 'Paris, France';
-  if (lowerQuery.includes('tokyo')) return 'Tokyo, Japan';
-  if (lowerQuery.includes('sydney')) return 'Sydney, Australia';
-  // ✅ OBJECTIVE: No hardcoded locations for testing platform
-  // AI coders should implement their own location extraction logic
+  // Remove common temporal words
+  const temporalWords = [
+    'today', 'tomorrow', 'yesterday', 'next', 'this', 'week', 'month', 'year', 'days', 'hours',
+    'morning', 'afternoon', 'evening', 'night', 'tonight', 'weekend'
+  ];
   
-  // ✅ TESTING PLATFORM: Return the query as-is for AI coders to handle
-  console.log('🔍 [TESTING] Query passed through without location extraction:', query);
-  console.log('🔍 [TESTING] AI coders should implement their own location extraction logic');
-  console.log('🔍 [TESTING] Expected format: "City, Country" (e.g., "London, UK")');
+  // Remove common action words
+  const actionWords = [
+    'coming', 'going', 'traveling', 'visiting', 'staying', 'planning', 'sending', 'getting',
+    'check', 'show', 'tell', 'give', 'provide', 'send', 'me', 'us', 'we', 'i', 'you'
+  ];
+
+  // Clean the query by removing these words
+  let cleanedQuery = query.toLowerCase();
+  [...weatherWords, ...temporalWords, ...actionWords].forEach(word => {
+    cleanedQuery = cleanedQuery.replace(new RegExp(`\\b${word}\\b`, 'g'), ' ');
+  });
+  
+      // Look for location patterns in the original query
+    const locationPatterns = [
+      // "in [Location]"
+      /in\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*?)(?:\s|$|,|\.|\?|!)/i,
+      // "to [Location]"
+      /to\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*?)(?:\s|$|,|\.|\?|!)/i,
+      // "at [Location]"
+      /at\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*?)(?:\s|$|,|\.|\?|!)/i,
+      // "for [Location]"
+      /for\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*?)(?:\s|$|,|\.|\?|!)/i,
+      // "weather in [Location]"
+      /weather\s+in\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*?)(?:\s|$|,|\.|\?|!)/i,
+      // "forecast for [Location]"
+      /forecast\s+for\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*?)(?:\s|$|,|\.|\?|!)/i,
+      // "Coming to [Location]"
+      /coming\s+to\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*?)(?:\s|$|,|\.|\?|!)/i,
+      // "Going to [Location]"
+      /going\s+to\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*?)(?:\s|$|,|\.|\?|!)/i,
+      // "Traveling to [Location]"
+      /traveling\s+to\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*?)(?:\s|$|,|\.|\?|!)/i,
+      // "Visiting [Location]"
+      /visiting\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*?)(?:\s|$|,|\.|\?|!)/i
+    ];
+
+  for (const pattern of locationPatterns) {
+    const match = query.match(pattern);
+    if (match && match[1]) {
+      const location = match[1].trim();
+      // Take up to 3 words to capture "Bar, Montenegro" or "New York City"
+      const cleanLocation = location.split(/\s+/).slice(0, 3).join(' ');
+      if (cleanLocation.length >= 2) {
+        return cleanLocation;
+      }
+    }
+  }
+
+  // Extract all capitalized words that might be locations
+  const words = query.split(/\s+/);
+  const capitalizedWords = words.filter(word => 
+    word.length >= 2 && 
+    /^[A-Z]/.test(word) && 
+    !word.includes('?') &&
+    !word.includes('!') &&
+    !word.includes('.') &&
+    !word.includes(',')
+  );
+
+  // If we have multiple capitalized words, try to combine them
+  if (capitalizedWords.length >= 2) {
+    // Look for patterns like "Bar, Montenegro" or "New York"
+    const combinedLocation = capitalizedWords.slice(0, 2).join(' ');
+    return combinedLocation;
+  }
+
+  // If we have just one capitalized word, return it
+  if (capitalizedWords.length === 1) {
+    return capitalizedWords[0];
+  }
+
+  // Last resort: return the query trimmed
   return query.trim();
 }
 

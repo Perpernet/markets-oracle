@@ -214,24 +214,9 @@ function mapModelToEndpoint(model: string): string {
 
 
 
-// 🎯 Intelligent domain detection for universal applicability
+// Neutral domain detection - no hardcoded assumptions
 function detectDomainContext(message: string): string {
-  const lowerMessage = message.toLowerCase();
-  
-  // Financial domain
-  if (lowerMessage.includes('stock') || lowerMessage.includes('market') ||
-      lowerMessage.includes('price') || lowerMessage.includes('investment') ||
-      lowerMessage.includes('portfolio') || lowerMessage.includes('trading')) {
-    return 'financial';
-  }
-  
-  // Technology domain
-  if (lowerMessage.includes('software') || lowerMessage.includes('code') ||
-      lowerMessage.includes('technology') || lowerMessage.includes('system')) {
-    return 'technology';
-  }
-  
-  // Default to general
+  // No hardcoded domain detection - let users define their own
   return 'general';
 }
 
@@ -752,7 +737,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     console.log(`🎯 Detected domain context: ${domainContext}`);
     
     // 🚀 PLATFORM AI AGENTS: Special GPT-like system prompt for custom-agents mode
+    console.log('🔍 DEBUG: serviceMode from request =', serviceMode);
+    console.log('🔍 DEBUG: typeof serviceMode =', typeof serviceMode);
     const isPlatformAgentMode = serviceMode === 'custom-agents';
+    console.log('🔍 DEBUG: isPlatformAgentMode =', isPlatformAgentMode);
     
     // Only use task-specific prompts if no custom prompt was provided
     if (!systemPrompt) {
@@ -884,17 +872,17 @@ Format your responses using natural markdown formatting:
 - Include relevant emojis for visual appeal and clarity
 
 EXAMPLE FORMATTING:
-For travel recommendations:
-## 🏖️ 5-Day Travel Itinerary
+For any recommendations:
+## 📋 Structured Response
 
-### Day 1: Explore City Center
-- **Historic District**: Visit the main attractions and landmarks
-- **Local Culture**: Experience authentic local hospitality
-- **Scenic Views**: Capture beautiful photographs
+### Section 1: Key Points
+- **Important Point**: Clear explanation
+- **Key Information**: Relevant details
+- **Main Focus**: Central topic
 
-### Day 2: Natural Attractions
-- **Parks and Gardens**: Enjoy outdoor activities
-- **Local Markets**: Experience local culture and cuisine
+### Section 2: Additional Details
+- **Supporting Info**: Additional context
+- **Related Topics**: Connected subjects
 
 For any data, use the actual oracle data when available and format it appropriately.
 
@@ -939,7 +927,7 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
     // Use the system prompt as provided by the user
     let finalSystemPrompt = systemPrompt;
 
-    // 🚀 RAG INTEGRATION: DISABLED for Platform AI Agents to maintain objectivity
+    // 🚀 RAG INTEGRATION: ENABLED for Platform AI Agents
     let ragContext = '';
     let ragMetadata: { 
       totalDocuments?: number; 
@@ -949,26 +937,135 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
       documentsUsed?: number;
     } | null = null;
     
-    // Initialize ragMetadata with default values to avoid TypeScript issues
+    // 🧠 RAG INTEGRATION: Search knowledge base for relevant documents
     if (isPlatformAgentMode) {
-      ragMetadata = {
-        totalDocuments: 0,
-        totalChunks: 0,
-        processingTime: 0,
-        confidence: 0,
-        documentsUsed: 0
-      };
+      try {
+        console.log('🧠 RAG SYSTEM: Starting knowledge base search...');
+        console.log('🧠 RAG SYSTEM: isPlatformAgentMode =', isPlatformAgentMode);
+        console.log('🧠 RAG SYSTEM: serviceMode =', serviceMode);
+        const startTime = Date.now();
+
+        // Import and use LlamaIndexManager directly for better performance
+        console.log('🧠 RAG SYSTEM: Attempting to import LlamaIndexManager...');
+        console.log('🧠 RAG SYSTEM: Import path: ../../../utils/rag/LlamaIndexManager');
+        const { LlamaIndexManager, llamaindexManager } = await import('../../../utils/rag/LlamaIndexManager');
+        console.log('🧠 RAG SYSTEM: LlamaIndexManager imported successfully');
+        console.log('🧠 RAG SYSTEM: LlamaIndexManager class:', typeof LlamaIndexManager);
+        console.log('🧠 RAG SYSTEM: llamaindexManager instance:', typeof llamaindexManager);
+        
+        // Use the singleton instance directly
+        const manager = llamaindexManager || LlamaIndexManager.getInstance();
+        console.log('🧠 RAG SYSTEM: Final manager instance:', typeof manager);
+
+        // Ensure LlamaIndexManager is initialized
+        console.log('🧠 RAG SYSTEM: Initializing LlamaIndexManager...');
+        await manager.initialize();
+
+        // Get the user's query from the last message
+        const userQuery = apiMessages[apiMessages.length - 1]?.content || '';
+        console.log(`🧠 RAG SYSTEM: Searching for query: "${userQuery.substring(0, 100)}${userQuery.length > 100 ? '...' : ''}"`);
+
+        // Perform hybrid search using LlamaIndexManager
+        console.log('🧠 RAG SYSTEM: Performing hybrid search...');
+        console.log('🧠 RAG SYSTEM: manager instance:', typeof manager);
+        console.log('🧠 RAG SYSTEM: hybridSearch method:', typeof manager.hybridSearch);
+        
+        let searchResults;
+        try {
+          console.log('🧠 RAG SYSTEM: About to call hybridSearch...');
+          searchResults = await manager.hybridSearch(
+            userQuery,
+            { userId: 'demo-user' }, // Filter by user
+            5 // Limit to 5 most relevant results
+          );
+          console.log('🧠 RAG SYSTEM: hybridSearch completed successfully');
+          console.log('🧠 RAG SYSTEM: Search results received:', searchResults ? searchResults.length : 'null');
+        } catch (searchError) {
+          console.error('🧠 RAG SYSTEM: ❌ Error calling hybridSearch:', searchError);
+          if (searchError instanceof Error) {
+            console.error('🧠 RAG SYSTEM: ❌ Error stack:', searchError.stack);
+          }
+          throw searchError;
+        }
+
+        const processingTime = Date.now() - startTime;
+
+        if (searchResults && searchResults.length > 0) {
+          console.log(`🧠 RAG SYSTEM: ✅ Found ${searchResults.length} relevant documents (${processingTime}ms)`);
+          
+          // Log each found document
+          searchResults.forEach((result: any, index: number) => {
+            const documentName = result.documentName || result.metadata?.filename || 'Document';
+            const score = result.score ? ` (${(result.score * 100).toFixed(1)}% relevant)` : '';
+            console.log(`   📄 ${index + 1}. ${documentName}${score}`);
+          });
+
+          // Build RAG context from search results
+          ragContext = '\n\n📚 RELEVANT DOCUMENTS:\n';
+          searchResults.forEach((result: any, index: number) => {
+            const content = result.matchedContent || result.content || 'No content available';
+            const documentName = result.documentName || result.metadata?.filename || 'Document';
+            const score = result.score ? ` (relevance: ${(result.score * 100).toFixed(1)}%)` : '';
+            ragContext += `${index + 1}. **${documentName}**${score}: ${content.substring(0, 300)}...\n`;
+          });
+
+          ragContext += '\n💡 Use the information from these documents to provide accurate and helpful responses. If the documents contain relevant information, cite them appropriately.';
+
+          // Get system statistics for metadata
+          const stats = await manager.getStats();
+          console.log(`🧠 RAG SYSTEM: 📊 Knowledge base stats - ${stats.totalDocuments} documents, ${stats.totalChunks} chunks`);
+
+          // Set RAG metadata
+          ragMetadata = {
+            totalDocuments: stats.totalDocuments,
+            totalChunks: stats.totalChunks,
+            processingTime,
+            confidence: searchResults.reduce((sum, r) => sum + r.score, 0) / searchResults.length,
+            documentsUsed: searchResults.length
+          };
+
+          console.log(`🧠 RAG SYSTEM: ✅ Context built successfully with ${ragMetadata.documentsUsed} documents`);
+        } else {
+          console.log('🧠 RAG SYSTEM: ❌ No relevant documents found');
+          ragMetadata = {
+            totalDocuments: 0,
+            totalChunks: 0,
+            processingTime,
+            confidence: 0,
+            documentsUsed: 0
+          };
+        }
+      } catch (error) {
+        console.error('🧠 RAG SYSTEM: ❌ Error during RAG integration:', error);
+        if (error instanceof Error) {
+          console.error('🧠 RAG SYSTEM: ❌ Error stack:', error.stack);
+          console.error('🧠 RAG SYSTEM: ❌ Error details:', {
+            name: error.name,
+            message: error.message,
+            code: (error as any).code
+          });
+        }
+        ragMetadata = {
+          totalDocuments: 0,
+          totalChunks: 0,
+          processingTime: 0,
+          confidence: 0,
+          documentsUsed: 0
+        };
+      }
     }
-    
-    // ✅ OBJECTIVITY: RAG system disabled for Platform AI Agents to prevent hardcoded content
-    // This ensures the system remains neutral and objective for testing various models/oracles/prompts
-    if (isPlatformAgentMode) {
-      console.log('🧠 Document RAG: DISABLED for Platform AI Agents to maintain objectivity');
-      console.log('🧠 Document RAG: No hardcoded content will be added to system prompt');
+
+    // 🔧 LANGUAGE CONSISTENCY: Remove hardcoded language restrictions from custom system prompts
+    // Let the AI model handle language detection naturally
+    if (finalSystemPrompt.includes("NOT speaking") || finalSystemPrompt.includes("always respond in English")) {
+      finalSystemPrompt = finalSystemPrompt.replace(/The user is NOT speaking.*?\./g, '');
+      finalSystemPrompt = finalSystemPrompt.replace(/always respond in English.*?\./g, '');
+      finalSystemPrompt = finalSystemPrompt.replace(/ALWAYS respond in English.*?\./g, '');
+      console.log('🌍 Language consistency: Removed hardcoded language restrictions from system prompt');
     }
 
     // Combine system prompt with RAG context
-    if (ragContext && isPlatformAgentMode) {
+    if (ragContext) {
       finalSystemPrompt = `${finalSystemPrompt}\n\n${ragContext}`;
       console.log('🧠 Document RAG: System prompt enhanced with knowledge base context');
     }
@@ -1020,6 +1117,7 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
       wasAutomatic: boolean;
       reason: string;
       shouldUseOracles?: boolean;
+      priority?: 'knowledge-base-first' | 'oracles-required' | 'oracles-recommended' | 'oracles-fallback';
       selectedOracles?: string[];
       analysis?: any;
       manuallySelected?: string[];
@@ -1039,6 +1137,7 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
       autoDetectionResult = {
         wasAutomatic: true,
         shouldUseOracles: autoDetection.shouldUseOracles,
+        priority: autoDetection.priority,
         reason: autoDetection.reason,
         selectedOracles: autoDetection.selectedOracles,
         analysis: autoDetection.analysis
@@ -1046,6 +1145,7 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
       
       console.log('🎯 Automatic oracle detection result:', {
         shouldUseOracles: autoDetection.shouldUseOracles,
+        priority: autoDetection.priority,
         reason: autoDetection.reason,
         selectedOracles: autoDetection.selectedOracles
       });
@@ -1065,32 +1165,12 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
         manuallySelected: oracleServices
       };
     } else {
-      // 🎯 WEATHER ORACLE FALLBACK: Enable weather oracle for weather-related queries regardless of mode
-      const lowerQuery = lastUserMessage.toLowerCase();
-      const weatherKeywords = [
-        // Universal weather keywords
-        'weather', 'temperature', 'forecast', 'climate', 'humidity', 'rain', 'snow', 'wind', 'sunny', 'cloudy', 'storm',
-        'precipitation', 'atmospheric', 'meteorological'
-      ];
-      const hasWeatherKeywords = weatherKeywords.some(keyword => lowerQuery.includes(keyword));
-      
-      if (hasWeatherKeywords) {
-        console.log('🌤️ Weather keywords detected - enabling weather oracle regardless of service mode');
-        finalOracleServices = ['weather-oracle'];
-        autoDetectionResult = {
-          wasAutomatic: true,
-          shouldUseOracles: true,
-          reason: 'Weather keywords detected in query',
-          selectedOracles: ['weather-oracle']
-        };
-        console.log('✅ Weather oracle enabled for weather-related query');
-      } else {
-        console.log('ℹ️ RAW Response mode - automatic oracle detection disabled');
-        autoDetectionResult = {
-          wasAutomatic: false,
-          reason: 'RAW Response mode - manual oracle selection required'
-        };
-      }
+      // RAW Response mode - use manual oracle selection only
+      console.log('ℹ️ RAW Response mode - automatic oracle detection disabled');
+      autoDetectionResult = {
+        wasAutomatic: false,
+        reason: 'RAW Response mode - manual oracle selection required'
+      };
     }
     
         // 🔮 ORACLE INTEGRATION: Call oracles and provide data to AI
@@ -1108,11 +1188,25 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
           
           switch (oracle) {
             case 'weather-oracle':
+              // Build query with location restrictions if provided
+              let weatherQuery = lastUserMessage;
+              let locationRestrictions: string[] = [];
+              
+              // Check if we have location restrictions from the system
+              if (req.body.locationRestrictions && req.body.locationRestrictions.length > 0) {
+                locationRestrictions = req.body.locationRestrictions;
+                console.log('🌤️ Weather search with location restrictions:', {
+                  originalQuery: lastUserMessage,
+                  restrictions: locationRestrictions
+                });
+              }
+              
               oracleResponse = await fetch(`${baseUrl}/api/oracles/weather`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ 
-                  query: lastUserMessage
+                  query: weatherQuery,
+                  locationRestrictions
                 })
               });
               break;
@@ -1157,9 +1251,9 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
             oracleData[oracle] = data;
           console.log(`✅ ${oracle} response received:`, Object.keys(data));
           
-          // Log testing information if available
+          // Log oracle response info if available
           if (data.testing_info) {
-            console.log(`🔍 [TESTING] ${oracle} testing info:`, data.testing_info);
+            console.log(`🔍 ${oracle} response info:`, data.testing_info);
           }
             
             // Debug: Log response structure for web-oracle
@@ -1185,24 +1279,14 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
               }
             }
             
-            // Debug: Log response structure for weather-oracle
+            // Debug: Log response structure for weather-oracle (SHORTENED)
             if (oracle === 'weather-oracle') {
-              console.log('🌤️ Weather Oracle Response Structure:', {
-                hasData: !!data.data,
-                hasLocation: !!data.data?.location,
-                hasCurrent: !!data.data?.current,
-                hasForecast: !!data.data?.forecast,
-                location: data.data?.location?.name,
-                currentTemp: data.data?.current?.temp_c
-              });
-              
-              // Log actual weather data
-              if (data.data) {
-                console.log('🌤️ Weather Oracle Raw Data:', {
-                  location: data.data.location,
-                  current: data.data.current,
-                  forecast: data.data.forecast?.forecastday?.slice(0, 3) // Show first 3 days
-                });
+              console.log('🌤️ Weather Oracle: ✅ Data received');
+              if (data.data?.location?.name) {
+                console.log(`   📍 Location: ${data.data.location.name}, ${data.data.location.country}`);
+              }
+              if (data.data?.current?.temp_c) {
+                console.log(`   🌡️ Current: ${data.data.current.temp_c}°C, ${data.data.current.condition?.text}`);
               }
             }
           } else {
@@ -1216,10 +1300,9 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
           // ✅ IMPROVED: Format oracle data for better AI understanding
           let oracleContext = '\n\n🔮 ORACLE DATA AVAILABLE:\n';
           
-          // Add weather data if available
+          // Add weather data if available (SHORTENED)
           if (oracleData['weather-oracle']?.data) {
             const weather = oracleData['weather-oracle'].data;
-            console.log('🔍 Weather data structure for formatting:', JSON.stringify(weather, null, 2));
             oracleContext += `\n🌤️ WEATHER INFORMATION:\n`;
             if (weather.location) {
               oracleContext += `Location: ${weather.location.name}, ${weather.location.country}\n`;
@@ -1232,9 +1315,6 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
               weather.forecast.forecastday.slice(0, 3).forEach((day: any, index: number) => {
                 const date = new Date(day.date);
                 const dayName = date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-                // Debug: Log the day structure
-                console.log(`🔍 Day ${index + 1} structure:`, JSON.stringify(day, null, 2));
-                // Fix: Access the day data correctly - day.day contains the forecast data
                 const dayData = day.day;
                 oracleContext += `  ${dayName}: ${dayData?.maxtemp_c}°C / ${dayData?.mintemp_c}°C, ${dayData?.condition?.text}\n`;
               });
@@ -1256,10 +1336,7 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
 4. **NO HARDCODED CONTENT**: Do not mention specific locations, tourist information, or promotional content unless provided in the oracle data.
 5. **LANGUAGE CONSISTENCY**: Respond in the same language as the user's original message.
 6. **NATURAL INTEGRATION**: Incorporate this real-time data naturally into your response.
-7. **NO TEMPLATES**: Do not use any predefined templates or examples - use only the real data provided.
-
-EXAMPLE OF WHAT NOT TO DO: "The weather will be [insert weather condition here]" or "Bar has 270+ sunny days"
-EXAMPLE OF WHAT TO DO: "The weather will be sunny with a high of 29.5°C and low of 20.4°C"`;
+7. **NO TEMPLATES**: Do not use any predefined templates or examples - use only the real data provided.`;
           
           finalSystemPrompt += oracleContext;
           payload.messages[0].content = finalSystemPrompt;
@@ -1270,6 +1347,7 @@ EXAMPLE OF WHAT TO DO: "The weather will be sunny with a high of 29.5°C and low
         
       } catch (error) {
         console.error('❌ Error calling oracles:', error);
+        // Continue execution even if oracle calls fail
       }
     }
 
@@ -1423,6 +1501,7 @@ EXAMPLE OF WHAT TO DO: "The weather will be sunny with a high of 29.5°C and low
                 }
               } catch (parseError) {
                 console.warn('⚠️ Failed to parse SSE data:', parseError, 'Raw data:', data);
+                // Continue processing other lines
               }
             }
           }

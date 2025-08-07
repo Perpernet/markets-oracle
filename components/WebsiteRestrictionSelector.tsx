@@ -93,7 +93,7 @@ const WebsiteRestrictionSelector: React.FC<WebsiteRestrictionSelectorProps> = ({
       </label>
       
       {/* Card Container - Matching sidebar pattern */}
-      <div className="bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-600 rounded-lg p-4">
+      <div className="bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-600 rounded-lg p-3">
         
         {/* Header */}
         <button
@@ -131,10 +131,10 @@ const WebsiteRestrictionSelector: React.FC<WebsiteRestrictionSelectorProps> = ({
 
         {/* Expanded Content */}
         {isExpanded && (
-          <div className="mt-4 space-y-4">
+          <div className="mt-3 space-y-3">
             
             {/* Add Site Input */}
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <label className="block text-xs font-medium text-gray-700 dark:text-gray-300">
                 Add Website
               </label>
@@ -166,7 +166,7 @@ const WebsiteRestrictionSelector: React.FC<WebsiteRestrictionSelectorProps> = ({
 
             {/* Selected Sites */}
             {selectedSites.length > 0 && (
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs font-medium text-gray-700 dark:text-gray-300">
                     Restricted Sites
@@ -222,7 +222,7 @@ const WebsiteRestrictionSelector: React.FC<WebsiteRestrictionSelectorProps> = ({
 
             {/* Saved Presets */}
             {Object.keys(getSavedPresets()).length > 0 && (
-              <div className="pt-3 border-t border-gray-200 dark:border-gray-600">
+              <div className="pt-2 border-t border-gray-200 dark:border-gray-600">
                 <h4 className="text-xs font-medium text-gray-700 dark:text-gray-300 mb-2">
                   Saved Presets
                 </h4>

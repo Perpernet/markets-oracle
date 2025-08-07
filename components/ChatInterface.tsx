@@ -82,6 +82,7 @@ import { DocumentSessionHandler } from './DocumentSessionHandler';
 import KnowledgeBaseUpload from './KnowledgeBaseUpload';
 import KnowledgeBaseDocuments from './KnowledgeBaseDocuments';
 import WebsiteRestrictionSelector from './WebsiteRestrictionSelector';
+import LocationRestrictionSelector from './LocationRestrictionSelector';
 
 // Custom Dark Mode SVG Icon
 const DarkModeIcon: React.FC<{ className?: string }> = ({ className = "w-4 h-4" }) => (
@@ -390,71 +391,15 @@ const ExportButton: React.FC = () => {
   );
 };
 
-// ✅ NEUTRAL: Generic system prompt for AI testing platform
+// Neutral system prompt - no hardcoded assumptions
 const DEFAULT_SYSTEM_PROMPT = `You are an AI assistant. Respond to the user's query using the available tools and data.`;
 
-// ✅ NEUTRAL: Generic system prompt presets for AI testing
+// Neutral system prompt presets - minimal and objective
 const SYSTEM_PROMPTS = {
   default: {
     name: "Generic Assistant",
     description: "Basic AI assistant for testing",
     prompt: DEFAULT_SYSTEM_PROMPT
-  },
-  
-  platformAI: {
-    name: "🚀 Platform AI Agents",
-    description: "Optimized for Platform AI Agents with GPT-like experience",
-    prompt: `You are an advanced AI assistant on Oraicle.me, designed to provide the best possible user experience.
-
-CORE PRINCIPLES:
-1. **Natural Conversation**: Be conversational, helpful, and engaging
-2. **Intelligent Responses**: Provide thoughtful, well-reasoned answers
-3. **Adaptive Style**: Match the user's communication style and formality level
-4. **Comprehensive Help**: Offer complete, actionable solutions
-5. **Proactive Assistance**: Anticipate follow-up questions and provide relevant information
-
-CAPABILITIES:
-- Advanced reasoning and problem-solving
-- Natural language understanding and generation
-- Context-aware responses
-- Multi-step thinking and analysis
-- Professional and casual communication styles
-- Real-time data integration through oracle services
-- Document analysis and knowledge base integration
-
-RESPONSE STYLE:
-- Be direct and helpful
-- Use appropriate formatting (tables, lists, code blocks)
-- Provide examples when helpful
-- Ask clarifying questions when needed
-- Maintain conversation flow naturally
-- Integrate real-time data seamlessly when relevant
-
-Always strive to be the most helpful and intelligent AI assistant possible. Provide responses that are both informative and engaging, adapting to the user's needs and the conversation context.`
-  },
-  
-  dataAnalyst: {
-    name: "Data Analyst",
-    description: "For data analysis testing",
-    prompt: `You are a data analyst. Analyze data and provide insights.`
-  },
-  
-  codeAssistant: {
-    name: "Code Assistant", 
-    description: "For programming testing",
-    prompt: `You are a programming assistant. Help with code and development.`
-  },
-  
-  businessAnalyst: {
-    name: "Business Analyst",
-    description: "For business analysis testing",
-    prompt: `You are a business analyst. Provide business insights and analysis.`
-  },
-  
-  creativeWriter: {
-    name: "Creative Writer",
-    description: "For creative writing testing",
-    prompt: `You are a creative writer. Help with writing and content creation.`
   }
 };
 
@@ -658,6 +603,9 @@ const ChatInterface: React.FC = () => {
   
   // Website restriction state for Platform AI Agents
   const [selectedSites, setSelectedSites] = useState<string[]>([]);
+  
+  // Location restriction state for Platform AI Agents
+  const [selectedLocations, setSelectedLocations] = useState<string[]>([]);
   
   // Real-time metrics
   const [currentCost, setCurrentCost] = useState(0);
@@ -930,10 +878,15 @@ const ChatInterface: React.FC = () => {
       options.serviceMode = serviceMode;
 
       // Add website restrictions for Platform AI Agents
-      if (serviceMode === 'custom-agents' && selectedSites.length > 0) {
-        options.websiteRestrictions = selectedSites;
-        console.log('🌐 Website restrictions being sent:', selectedSites);
-      }
+              if (serviceMode === 'custom-agents' && selectedSites.length > 0) {
+          options.websiteRestrictions = selectedSites;
+          console.log('🌐 Website restrictions being sent:', selectedSites);
+        }
+        
+        if (serviceMode === 'custom-agents' && selectedLocations.length > 0) {
+          options.locationRestrictions = selectedLocations;
+          console.log('🌤️ Location restrictions being sent:', selectedLocations);
+        }
 
       console.log('🔍 Final options being sent to sendMessage:', options);
 
@@ -957,10 +910,11 @@ const ChatInterface: React.FC = () => {
   const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setInput(e.target.value);
     
-    // Auto-resize textarea
+    // Auto-resize textarea with industry-standard sizing
     const textarea = e.target;
     textarea.style.height = 'auto';
-    textarea.style.height = Math.min(textarea.scrollHeight, 120) + 'px';
+    const maxHeight = isMobile ? 120 : 160;
+    textarea.style.height = Math.min(textarea.scrollHeight, maxHeight) + 'px';
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -1536,6 +1490,15 @@ const ChatInterface: React.FC = () => {
                 <WebsiteRestrictionSelector
                   selectedSites={selectedSites}
                   onSitesChange={setSelectedSites}
+                  disabled={isLoading}
+                />
+              </div>
+
+              {/* Location Restrictions */}
+              <div>
+                <LocationRestrictionSelector
+                  selectedLocations={selectedLocations}
+                  onLocationsChange={setSelectedLocations}
                   disabled={isLoading}
                 />
               </div>
@@ -2321,7 +2284,7 @@ const ChatInterface: React.FC = () => {
 
             <div className="relative">
               {/* Enhanced Input Field - Mobile Optimized */}
-              <div className="modern-input relative bg-gray-50/50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500/50">
+              <div className="modern-input relative bg-gray-50/50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-all focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500/50">
                 <textarea
                   ref={inputRef}
                   value={input}
@@ -2337,13 +2300,13 @@ const ChatInterface: React.FC = () => {
                           ? `Ask anything - get direct AI responses with real-time data${supportsFileUpload(selectedModel) ? ' • Paste images or upload files' : ''}`
                           : `Ask your AI agent${systemPrompt ? ': ' + systemPrompt.split('.')[0].substring(0, 30) + '...' : ' - powered by custom prompts and real-time data'}${supportsFileUpload(selectedModel) ? ' • Paste images or upload files' : ''}`)
                   }
-                  className="w-full px-4 sm:px-6 py-3 sm:py-4 pr-14 sm:pr-16 bg-transparent text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 resize-none border-0 focus:ring-0 focus:outline-none font-medium text-base"
+                  className="w-full px-4 sm:px-6 py-2 sm:py-3 pr-14 sm:pr-16 bg-transparent text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 resize-none border-0 focus:ring-0 focus:outline-none font-medium text-base"
                   rows={1}
                   disabled={isLoading}
                   maxLength={4000}
                   style={{ 
-                    minHeight: isMobile ? '48px' : '56px', 
-                    lineHeight: '1.6',
+                    minHeight: isMobile ? '40px' : '44px', 
+                    lineHeight: '1.5',
                     maxHeight: isMobile ? '120px' : '160px'
                   }}
                 />
@@ -2352,7 +2315,7 @@ const ChatInterface: React.FC = () => {
                 <button
                   type="submit"
                   disabled={!input.trim() || isLoading}
-                  className="pro-button modern-button absolute right-2 sm:right-3 top-1/2 transform -translate-y-1/2 p-2 sm:p-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-xl hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm disabled:shadow-none"
+                  className="pro-button modern-button absolute right-2 sm:right-3 top-1/2 transform -translate-y-1/2 p-1.5 sm:p-2 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-lg hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-sm disabled:shadow-none"
                 >
                   {isLoading ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -2363,10 +2326,10 @@ const ChatInterface: React.FC = () => {
                 
                 {/* Industry Standard Stop Button - Shows when loading */}
                 {isLoading && (
-                  <div className="absolute right-16 top-1/2 transform -translate-y-1/2">
+                  <div className="absolute right-14 top-1/2 transform -translate-y-1/2">
                     <StopButton 
                       onClick={handleStopRequest} 
-                      size="md" 
+                      size="sm" 
                       variant="floating" 
                       showText={false}
                       className="shadow-lg hover:shadow-xl"
