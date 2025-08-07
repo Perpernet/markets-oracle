@@ -1192,6 +1192,13 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
               let weatherQuery = lastUserMessage;
               let locationRestrictions: string[] = [];
               
+              console.log('🔍 DEBUG: Weather oracle request body:', {
+                locationRestrictions: req.body.locationRestrictions,
+                options: req.body.options,
+                hasLocationRestrictions: !!req.body.locationRestrictions,
+                locationRestrictionsLength: req.body.locationRestrictions?.length || 0
+              });
+              
               // Check if we have location restrictions from the system
               if (req.body.locationRestrictions && req.body.locationRestrictions.length > 0) {
                 locationRestrictions = req.body.locationRestrictions;
@@ -1199,6 +1206,8 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
                   originalQuery: lastUserMessage,
                   restrictions: locationRestrictions
                 });
+              } else {
+                console.log('❌ No location restrictions found in request body');
               }
               
               oracleResponse = await fetch(`${baseUrl}/api/oracles/weather`, {

@@ -369,7 +369,9 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
         // Add advanced settings
         temperature: options.temperature || 0.3,
         // Add website restrictions for Platform AI Agents
-        websiteRestrictions: options.websiteRestrictions || undefined
+        websiteRestrictions: options.websiteRestrictions || undefined,
+        // Add location restrictions for Platform AI Agents
+        locationRestrictions: options.locationRestrictions || undefined
       };
       
       const payloadSize = JSON.stringify(payload).length;

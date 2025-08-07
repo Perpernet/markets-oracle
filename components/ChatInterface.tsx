@@ -878,15 +878,21 @@ const ChatInterface: React.FC = () => {
       options.serviceMode = serviceMode;
 
       // Add website restrictions for Platform AI Agents
-              if (serviceMode === 'custom-agents' && selectedSites.length > 0) {
-          options.websiteRestrictions = selectedSites;
-          console.log('🌐 Website restrictions being sent:', selectedSites);
-        }
-        
-        if (serviceMode === 'custom-agents' && selectedLocations.length > 0) {
-          options.locationRestrictions = selectedLocations;
-          console.log('🌤️ Location restrictions being sent:', selectedLocations);
-        }
+      console.log('🔍 DEBUG: Current service mode:', serviceMode);
+      console.log('🔍 DEBUG: Selected locations:', selectedLocations);
+      console.log('🔍 DEBUG: Selected sites:', selectedSites);
+      
+      if (serviceMode === 'custom-agents' && selectedSites.length > 0) {
+        options.websiteRestrictions = selectedSites;
+        console.log('🌐 Website restrictions being sent:', selectedSites);
+      }
+      
+      if (serviceMode === 'custom-agents' && selectedLocations.length > 0) {
+        options.locationRestrictions = selectedLocations;
+        console.log('🌤️ Location restrictions being sent:', selectedLocations);
+      } else {
+        console.log('❌ Location restrictions NOT sent - serviceMode:', serviceMode, 'selectedLocations length:', selectedLocations.length);
+      }
 
       console.log('🔍 Final options being sent to sendMessage:', options);
 

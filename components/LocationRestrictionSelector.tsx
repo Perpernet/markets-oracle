@@ -138,16 +138,23 @@ const LocationRestrictionSelector: React.FC<LocationRestrictionSelectorProps> = 
   };
 
   const deletePreset = (presetName: string) => {
+    console.log('🗑️ Attempting to delete preset:', presetName);
     const presets = getSavedPresets();
+    console.log('🗑️ Current presets before deletion:', presets);
     delete presets[presetName];
+    console.log('🗑️ Presets after deletion:', presets);
     localStorage.setItem('oraicle-platform-location-presets', JSON.stringify(presets));
+    console.log('🗑️ Preset deleted successfully');
   };
 
   const getSavedPresets = () => {
     try {
       const saved = localStorage.getItem('oraicle-platform-location-presets');
-      return saved ? JSON.parse(saved) : {};
+      const presets = saved ? JSON.parse(saved) : {};
+      console.log('📋 Retrieved presets from localStorage:', presets);
+      return presets;
     } catch (e) {
+      console.error('❌ Error parsing presets:', e);
       return {};
     }
   };
@@ -359,6 +366,20 @@ const LocationRestrictionSelector: React.FC<LocationRestrictionSelectorProps> = 
                       </button>
                     </div>
                   ))}
+                  {Object.keys(getSavedPresets()).length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        console.log('🧹 Clearing all presets');
+                        localStorage.removeItem('oraicle-platform-location-presets');
+                        window.location.reload();
+                      }}
+                      className="inline-flex items-center bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 px-2 py-1 rounded border border-red-200 dark:border-red-800 text-xs hover:bg-red-100 dark:hover:bg-red-900/30"
+                    >
+                      <Trash2 className="w-3 h-3 mr-1" />
+                      Clear All
+                    </button>
+                  )}
                 </div>
               </div>
             )}
