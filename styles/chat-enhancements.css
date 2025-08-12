@@ -120,6 +120,15 @@
   animation: thinkingPulse 1.5s ease-in-out infinite;
 }
 
+/* Sequenced delays for thinking dots to avoid inline styles */
+.thinking-dot-delay-200 {
+  animation-delay: 0.2s;
+}
+
+.thinking-dot-delay-400 {
+  animation-delay: 0.4s;
+}
+
 /* Enhanced blockquote styling */
 .markdown-content blockquote {
   position: relative;
@@ -232,8 +241,8 @@
 
 /* Glassmorphism effects */
 .backdrop-blur-glass {
-  backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
 }
 
 /* Modern gradient text */
@@ -325,8 +334,8 @@
 
 /* Enhanced message bubbles */
 .message-bubble {
-  backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   border: 1px solid rgba(255, 255, 255, 0.1);
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -428,12 +437,108 @@ kbd {
 /* High contrast mode support */
 @media (prefers-contrast: high) {
   .backdrop-blur-glass {
+    -webkit-backdrop-filter: none;
     backdrop-filter: none;
     background: rgba(255, 255, 255, 0.95);
   }
   
+  .message-bubble {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: rgba(255, 255, 255, 1);
+    border-color: rgba(0, 0, 0, 0.4);
+    box-shadow: none;
+  }
+  
   .dark .backdrop-blur-glass {
     background: rgba(17, 24, 39, 0.95);
+  }
+  
+  .dark .message-bubble {
+    background: rgba(17, 24, 39, 1);
+    border-color: rgba(255, 255, 255, 0.4);
+    box-shadow: none;
+  }
+}
+
+/* Windows High Contrast Mode (Forced Colors) */
+@media (forced-colors: active) {
+  /* Links */
+  .markdown-content a {
+    color: LinkText;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  /* Focus indicators */
+  .focus-enhanced:focus,
+  a:focus,
+  button:focus,
+  input:focus,
+  textarea:focus,
+  select:focus,
+  [role="button"]:focus {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+
+  /* Surfaces: disable transparency/blur and shadows */
+  .backdrop-blur-glass,
+  .message-bubble,
+  .action-menu,
+  .feature-card {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: Canvas;
+    color: CanvasText;
+    box-shadow: none;
+    transform: none;
+  }
+
+  /* Message bubble: ensure visible border */
+  .message-bubble {
+    border: 1px solid CanvasText;
+  }
+
+  /* Buttons */
+  .pro-button,
+  .modern-button,
+  button {
+    background: ButtonFace;
+    color: ButtonText;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+    transform: none;
+  }
+  .pro-button:hover,
+  .modern-button:hover,
+  button:hover {
+    background: ButtonFace;
+  }
+
+  /* Inputs */
+  input,
+  textarea,
+  select,
+  .modern-input textarea {
+    background: Field;
+    color: FieldText;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+
+  /* Badges and code indicators */
+  .code-language-badge {
+    background: Canvas;
+    color: CanvasText;
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+
+  /* Always reveal timestamps */
+  .timestamp-reveal {
+    opacity: 1;
   }
 }
 

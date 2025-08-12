@@ -2,6 +2,7 @@ import oracleRegistry from '../OracleRegistry';
 import { webOracle } from './webOracle';
 import { stockOracle } from './stockOracle';
 import { weatherOracle } from './weatherOracle';
+import { translateForOracleTriggering } from '../translationService';
 
 // ===== ORACLE REGISTRATION =====
 
@@ -189,17 +190,26 @@ export function selectOptimalOracles(
 // ===== AUTOMATIC ORACLE DETECTION =====
 
 // Main function for automatic oracle detection and selection
-export function detectAndSelectOracles(
+export async function detectAndSelectOracles(
   query: string,
   availableOracles: string[] = ['web-oracle', 'stock-oracle', 'weather-oracle'],
-  autoEnable: boolean = true
-): {
+  autoEnable: boolean = true,
+  userWebTriggerKeywords?: string[],
+  userWeatherTriggerKeywords?: string[],
+  translatedWebKeywords?: any,
+  translatedWeatherKeywords?: any,
+  detectionConfigs?: {
+    web?: { matchType: 'substring' | 'word' | 'regex'; minMatches: number };
+    weather?: { matchType: 'substring' | 'word' | 'regex'; minMatches: number };
+  },
+  restrictedSiteLanguage?: { mode: 'global' | 'auto' | 'explicit'; explicit?: string }
+): Promise<{
   selectedOracles: string[];
   analysis: ReturnType<typeof analyzeQuery>;
   shouldUseOracles: boolean;
   priority: 'knowledge-base-first' | 'oracles-required' | 'oracles-recommended' | 'oracles-fallback';
   reason: string;
-} {
+}> {
   console.log(`🔍 Analyzing query for automatic oracle selection: "${query}"`);
   
   // Analyze the query
@@ -212,35 +222,153 @@ export function detectAndSelectOracles(
     suggestedOracles: analysis.suggestedOracles
   });
   
-  // ✅ USER-CONTROLLED ORACLE DETECTION: Basic detection for functionality
+  // ✅ USER-CONTROLLED ORACLE DETECTION: User-defined detection for objectivity
   let shouldUseOracles = false;
   let reason = 'User-controlled oracle selection';
   let priority: 'knowledge-base-first' | 'oracles-required' | 'oracles-recommended' | 'oracles-fallback' = 'knowledge-base-first';
   
-  // Basic keyword detection for weather queries (user-friendly)
-  const lowerQuery = query.toLowerCase();
-  const weatherKeywords = ['weather', 'forecast', 'temperature', 'climate', 'sunny', 'rainy', 'cloudy', 'hot', 'cold'];
-  const hasWeatherKeywords = weatherKeywords.some(keyword => lowerQuery.includes(keyword));
+  // ✅ USER-CONTROLLED WEATHER DETECTION: User-defined weather trigger keywords
+  let hasWeatherKeywords = false;
+  let detectedWeatherKeywords: string[] = [];
+  let weatherTranslationInfo: any = null;
+  
+  if (userWeatherTriggerKeywords && userWeatherTriggerKeywords.length > 0) {
+    // Translate query to English for universal keyword matching
+    const weatherTranslation = await translateForOracleTriggering(query);
+    weatherTranslationInfo = {
+      originalLanguage: weatherTranslation.detectedLanguage,
+      translatedQuery: weatherTranslation.translatedText,
+      confidence: weatherTranslation.confidence,
+      wasTranslated: !weatherTranslation.isEnglish
+    };
+    
+    // Match against English keywords using translated query
+    const weatherTranslatedLowerQuery = weatherTranslation.translatedText.toLowerCase();
+    const weatherCfg = detectionConfigs?.weather || { matchType: 'word' as const, minMatches: 1 };
+    const testMatch = (text: string, keyword: string): boolean => {
+      if (weatherCfg.matchType === 'regex') {
+        try { return new RegExp(keyword, 'i').test(text); } catch { return false; }
+      }
+      if (weatherCfg.matchType === 'word') {
+        return new RegExp(`(^\\b|\\s)${keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\b|$)`, 'i').test(text);
+      }
+      return text.includes(keyword.toLowerCase());
+    };
+    detectedWeatherKeywords = userWeatherTriggerKeywords.filter(keyword => testMatch(weatherTranslatedLowerQuery, keyword.toLowerCase()));
+    
+    // Also check against translated keywords if available
+    if (translatedWeatherKeywords && translatedWeatherKeywords.translations) {
+      const queryLanguage = weatherTranslation.detectedLanguage;
+      const translatedKeywordsForLanguage = translatedWeatherKeywords.translations[queryLanguage];
+      
+      if (translatedKeywordsForLanguage && translatedKeywordsForLanguage.keywords) {
+        const nativeKeywords = translatedKeywordsForLanguage.keywords;
+        const nativeMatches = nativeKeywords.filter(keyword => testMatch(query.toLowerCase(), keyword.toLowerCase()));
+        
+        if (nativeMatches.length > 0) {
+          detectedWeatherKeywords = [...detectedWeatherKeywords, ...nativeMatches];
+          console.log(`🌤️ Native language weather keywords matched:`, nativeMatches);
+        }
+      }
+    }
+    
+    hasWeatherKeywords = detectedWeatherKeywords.length >= (weatherCfg.minMatches || 1);
+    
+    console.log(`🌤️ Multilingual weather detection:`, {
+      originalQuery: query,
+      detectedLanguage: weatherTranslation.detectedLanguage,
+      translatedQuery: weatherTranslation.translatedText,
+      userKeywords: userWeatherTriggerKeywords,
+      detectedKeywords: detectedWeatherKeywords,
+      confidence: weatherTranslation.confidence
+    });
+  } else {
+    // No user keywords provided - no automatic weather oracle triggering
+    console.log(`🌤️ No user-defined weather trigger keywords provided - weather oracle will not be automatically triggered`);
+  }
+  
+  // ✅ UNIVERSAL MULTILINGUAL WEB ORACLE DETECTION: Translation-based approach
+  let hasWebKeywords = false;
+  let detectedWebKeywords: string[] = [];
+  let translationInfo: any = null;
+  
+  if (userWebTriggerKeywords && userWebTriggerKeywords.length > 0) {
+    // Translate query to English for universal keyword matching
+    const translation = await translateForOracleTriggering(query);
+    translationInfo = {
+      originalLanguage: translation.detectedLanguage,
+      translatedQuery: translation.translatedText,
+      confidence: translation.confidence,
+      wasTranslated: !translation.isEnglish
+    };
+    
+    // Match against English keywords using translated query
+    const translatedLowerQuery = translation.translatedText.toLowerCase();
+    const webCfg = detectionConfigs?.web || { matchType: 'word' as const, minMatches: 1 };
+    const testWeb = (text: string, keyword: string): boolean => {
+      if (webCfg.matchType === 'regex') {
+        try { return new RegExp(keyword, 'i').test(text); } catch { return false; }
+      }
+      if (webCfg.matchType === 'word') {
+        return new RegExp(`(^\\b|\\s)${keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\b|$)`, 'i').test(text);
+      }
+      return text.includes(keyword.toLowerCase());
+    };
+    detectedWebKeywords = userWebTriggerKeywords.filter(keyword => testWeb(translatedLowerQuery, keyword.toLowerCase()));
+
+    // Also check original query for user-provided native-language keywords (no translation set required)
+    const nativeUserMatches = userWebTriggerKeywords.filter(keyword => testWeb(query.toLowerCase(), keyword.toLowerCase()));
+    if (nativeUserMatches.length > 0) {
+      detectedWebKeywords = Array.from(new Set([...detectedWebKeywords, ...nativeUserMatches]));
+    }
+    
+    // Also check against translated keywords if available
+    if (translatedWebKeywords && translatedWebKeywords.translations) {
+      const queryLanguage = translation.detectedLanguage;
+      const translatedKeywordsForLanguage = translatedWebKeywords.translations[queryLanguage];
+      
+      if (translatedKeywordsForLanguage && translatedKeywordsForLanguage.keywords) {
+        const nativeKeywords = translatedKeywordsForLanguage.keywords;
+        const nativeMatches = nativeKeywords.filter(keyword => testWeb(query.toLowerCase(), keyword.toLowerCase()));
+        
+        if (nativeMatches.length > 0) {
+          detectedWebKeywords = [...detectedWebKeywords, ...nativeMatches];
+          console.log(`🌍 Native language web keywords matched:`, nativeMatches);
+        }
+      }
+    }
+    
+    hasWebKeywords = detectedWebKeywords.length >= (webCfg.minMatches || 1);
+    
+    console.log(`🌍 Multilingual web detection:`, {
+      originalQuery: query,
+      detectedLanguage: translation.detectedLanguage,
+      translatedQuery: translation.translatedText,
+      userKeywords: userWebTriggerKeywords,
+      detectedKeywords: detectedWebKeywords,
+      confidence: translation.confidence
+    });
+  } else {
+    // No user keywords provided - no automatic web oracle triggering
+    console.log(`🔍 No user-defined web trigger keywords provided - web oracle will not be automatically triggered`);
+  }
   
   if (hasWeatherKeywords && availableOracles.includes('weather-oracle')) {
     shouldUseOracles = true;
-    priority = 'oracles-required';
-    reason = 'Weather-related query detected - weather oracle recommended';
+    priority = 'oracles-recommended';
+    reason = 'User-defined weather trigger keywords detected - weather oracle recommended';
   }
-  
-  // Basic keyword detection for web search (user-friendly)
-  const webKeywords = ['latest', 'recent', 'news', 'current', 'today', 'yesterday', 'update'];
-  const hasWebKeywords = webKeywords.some(keyword => lowerQuery.includes(keyword));
   
   if (hasWebKeywords && availableOracles.includes('web-oracle')) {
     shouldUseOracles = true;
     priority = 'oracles-recommended';
-    reason = 'Current events query detected - web search recommended';
+    reason = 'User-defined web trigger keywords detected - web search recommended';
   }
   
-  // Select optimal oracles based on basic detection
+  // Select optimal oracles based on detection
   let selectedOracles: string[] = [];
   
+  // ✅ USER-CONTROLLED ORACLE SELECTION: Only add oracles based on user-defined triggers
   // If we detected weather keywords, add weather oracle
   if (hasWeatherKeywords && availableOracles.includes('weather-oracle')) {
     selectedOracles.push('weather-oracle');
@@ -258,7 +386,13 @@ export function detectAndSelectOracles(
     selectedOracles,
     availableOracles,
     weatherKeywordsDetected: hasWeatherKeywords,
-    webKeywordsDetected: hasWebKeywords
+    detectedWeatherKeywords,
+    userWeatherTriggerKeywordsProvided: !!userWeatherTriggerKeywords?.length,
+    webKeywordsDetected: hasWebKeywords,
+    detectedWebKeywords,
+    userWebTriggerKeywordsProvided: !!userWebTriggerKeywords?.length,
+    translationInfo,
+    weatherTranslationInfo
   });
   
   return {

@@ -64,10 +64,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Fetch ALL models from Oraicle.me API
     let oraicleModels: any[] = [];
     try {
+      const ORAICLE_API_KEY = process.env.ORAICLE_API_KEY;
       const response = await fetch('https://api.oraicle.me/v1/models', {
-        headers: {
-          'Authorization': 'Bearer oai-live-764856fe74a2f7d27500886e37d59c5dfe173afc1621ff8df605404a80b5935c3bbc5e1a8a1728af3b0e6bea2297b3319cb2df6bd838f16c37792c0714e423ef'
-        }
+        headers: ORAICLE_API_KEY ? { 'Authorization': `Bearer ${ORAICLE_API_KEY}` } : {}
       });
 
       if (response.ok) {

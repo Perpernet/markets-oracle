@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Button } from './ui/button';
-import { User, Bot, Copy, Check, Zap, Shield, Search, Code, BarChart2, Cloud, ChevronDown, ChevronRight, FileText, MessageSquare, Cpu, DollarSign, ExternalLink, Download, Share2, MoreHorizontal, Hash, Clock, Bookmark, Paperclip, Image, File, Database } from 'lucide-react';
+import { User, Bot, Copy, Check, Zap, Shield, Search, Code, BarChart2, Cloud, ChevronDown, ChevronRight, FileText, MessageSquare, Cpu, DollarSign, ExternalLink, Download, Share2, MoreHorizontal, Hash, Clock, Bookmark, Paperclip, Image, File, Database, Table } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import { toast } from 'react-hot-toast';
@@ -474,8 +474,8 @@ const ChatMessage: React.FC<{ message: Message }> = ({ message }) => {
             <div className="flex items-center space-x-2">
               <div className="flex space-x-1">
                 <div className="w-2 h-2 bg-blue-500 rounded-full thinking-dot"></div>
-                <div className="w-2 h-2 bg-blue-500 rounded-full thinking-dot" style={{ animationDelay: '0.2s' }}></div>
-                <div className="w-2 h-2 bg-blue-500 rounded-full thinking-dot" style={{ animationDelay: '0.4s' }}></div>
+                  <div className="w-2 h-2 bg-blue-500 rounded-full thinking-dot thinking-dot-delay-200"></div>
+                  <div className="w-2 h-2 bg-blue-500 rounded-full thinking-dot thinking-dot-delay-400"></div>
               </div>
               <span className="text-sm text-gray-600 dark:text-gray-400">AI is thinking...</span>
             </div>
@@ -592,6 +592,48 @@ const ChatMessage: React.FC<{ message: Message }> = ({ message }) => {
                 >
                   {message.content}
                 </ReactMarkdown>
+                {(() => {
+                  try {
+                    const pdfData = message.metadata?.oracleData?.['pdf-parser'];
+                    const resultsArr = pdfData?.data?.results || [];
+                    let tables = resultsArr.flatMap((r: any) => Array.isArray(r?.tables) ? r.tables : []);
+                    const mdTables = extractMarkdownTables(String(message.content || ''));
+                    const hasOracleTables = Array.isArray(tables) && tables.length > 0;
+                    const hasMdTables = Array.isArray(mdTables) && mdTables.length > 0;
+                    const isPlatformAgents = Array.isArray(message.metadata?.oracleServices) && message.metadata.oracleServices.includes('platform-agents');
+                    const isPdfParserActive = Array.isArray(message.metadata?.oracleServices) && message.metadata.oracleServices.includes('pdf-parser');
+                    // Do not show Excel on Platform AI Agents unless pdf-parser is active
+                    if (!isPdfParserActive) return null;
+                    const onServerExport = async () => {
+                      try {
+                        let columnSynonyms: any = undefined;
+                        try { const override = localStorage.getItem('table_column_synonyms'); if (override) columnSynonyms = JSON.parse(override); } catch {}
+                        const payload: any = { filename: 'items', columnSynonyms, markdown: String(message.content || '') };
+                        if (hasOracleTables) payload.tables = tables;
+                        else if (hasMdTables) payload.tables = mdTables;
+                        const resp = await fetch('/api/export/xlsx', {
+                          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+                        });
+                        if (!resp.ok) throw new Error('Export failed');
+                        const data = await resp.json();
+                        const url = data?.url; if (url) { window.open(url, '_blank'); toast.success('Download starting...'); } else { throw new Error('No URL'); }
+                      } catch {
+                        toast.error('Export failed');
+                      }
+                    };
+                    return (
+                      <div className="mt-2">
+                        <button
+                          onClick={onServerExport}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-xs bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/20 dark:hover:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 rounded border border-indigo-200 dark:border-indigo-800 transition-colors"
+                          title="Download Excel"
+                        >
+                          <Download className="w-3 h-3" /> Download Excel
+                        </button>
+                      </div>
+                    );
+                  } catch { return null; }
+                })()}
                 
                 {/* File Transparency Information */}
                 {message.metadata?.fileTransparency && (
@@ -635,13 +677,23 @@ const ChatMessage: React.FC<{ message: Message }> = ({ message }) => {
                     </div>
                   )}
                   
-                  {/* Oracle services */}
-                  {message.metadata?.oracleServices && message.metadata.oracleServices.length > 0 && (
+                  {/* Oracle services (with fallbacks) */}
+                  {(Array.isArray(message.metadata?.oracleServices) && message.metadata!.oracleServices!.length > 0) ||
+                   (Array.isArray(message.servicesUsed) && message.servicesUsed!.length > 0) ||
+                   (!!message.metadata?.oracleData && Object.keys(message.metadata.oracleData).length > 0) ? (
                     <div className="flex items-center space-x-2 text-purple-600 dark:text-purple-400">
                       <Search className="w-3 h-3" />
-                      <span>Services: {message.metadata.oracleServices.join(', ')}</span>
+                      <span>
+                        Services: {(
+                          (Array.isArray(message.metadata?.oracleServices) && message.metadata!.oracleServices!.length > 0)
+                            ? message.metadata!.oracleServices!
+                            : ((Array.isArray(message.servicesUsed) && message.servicesUsed!.length > 0)
+                                ? message.servicesUsed!
+                                : Object.keys(message.metadata?.oracleData || {}))
+                        ).join(', ')}
+                      </span>
                     </div>
-                  )}
+                  ) : null}
                   
                   {/* Legacy services support */}
                   {message.servicesUsed && message.servicesUsed.length > 0 && (
@@ -666,6 +718,29 @@ const ChatMessage: React.FC<{ message: Message }> = ({ message }) => {
                       <span>PDF Parsing: ${message.metadata.pdfParsing.cost.toFixed(3)}</span>
                     </div>
                   )}
+
+                  {/* PDF Parser Path / Health (badge) */}
+                  {message.metadata?.oracleData?.['pdf-parser'] && (
+                    <div className="flex items-center space-x-2 text-xs">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-300 border border-green-200 dark:border-green-800">
+                        Parser: FastAPI
+                      </span>
+                      {(() => {
+                        try {
+                          const r = message.metadata?.oracleData?.['pdf-parser']?.data?.results?.[0];
+                          const conf = r?.metadata?.confidence;
+                          if (typeof conf === 'number') {
+                            return (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded bg-yellow-50 dark:bg-yellow-900/20 text-yellow-700 dark:text-yellow-300 border border-yellow-200 dark:border-yellow-800">
+                                Confidence: {(conf * 100).toFixed(0)}%
+                              </span>
+                            );
+                          }
+                        } catch {}
+                        return null;
+                      })()}
+                    </div>
+                  )}
                   
                   {/* Vision Usage Cost */}
                   {message.metadata?.visionUsage && message.metadata.visionUsage.cost > 0 && (
@@ -680,6 +755,47 @@ const ChatMessage: React.FC<{ message: Message }> = ({ message }) => {
                     <div className="flex items-center space-x-2 text-green-600 dark:text-green-400">
                       <DollarSign className="w-3 h-3" />
                       <span>Total: ${message.metadata.totalSessionCost.toFixed(6)}</span>
+                    </div>
+                  )}
+
+                  {/* Oracle Billing (from per-oracle services) */}
+                  {message.metadata?.oracleBilling && ((message.metadata.oracleBilling.total_usd || 0) > 0 || Object.keys(message.metadata.oracleBilling.by_service || {}).length > 0) && (
+                    <div className="space-y-1">
+                      <div className="flex items-center space-x-2 text-amber-600 dark:text-amber-400">
+                        <DollarSign className="w-3 h-3" />
+                        <span>Oracles: ${((message.metadata.oracleBilling.total_usd || 0) as number).toFixed(3)}</span>
+                      </div>
+                      {Object.entries(message.metadata.oracleBilling.by_service || {}).map(([svc, amt]: any) => (
+                        <div key={svc} className="pl-5 flex items-center space-x-2 text-amber-600 dark:text-amber-400">
+                          <span className="text-[11px]">{svc}: ${(amt as number).toFixed(3)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Knowledge Base (RAG) Billing - testing epoch notice */}
+                  {message.metadata?.kbBilling && (
+                    <div className="space-y-1">
+                      <div className="flex items-center space-x-2 text-indigo-600 dark:text-indigo-400">
+                        <Database className="w-3 h-3" />
+                        <span>
+                          KB (RAG): ${Number(message.metadata.kbBilling.total_cost_usd || 0).toFixed(6)}
+                          {message.metadata.kbBilling.testing_mode ? ' • testing epoch – not charged' : ''}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Hosting Cost (estimate) - testing epoch notice */}
+                  {message.metadata?.hostingCost && (
+                    <div className="space-y-1">
+                      <div className="flex items-center space-x-2 text-teal-600 dark:text-teal-400">
+                        <Cloud className="w-3 h-3" />
+                        <span>
+                          Hosting: ${Number(message.metadata.hostingCost.total_hosting_cost_usd || 0).toFixed(6)}
+                          {message.metadata.hostingCost.testing_mode ? ' • testing epoch – not charged' : ' (estimate)'}
+                        </span>
+                      </div>
                     </div>
                   )}
                   
@@ -714,7 +830,7 @@ const ChatMessage: React.FC<{ message: Message }> = ({ message }) => {
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {message.metadata.oracleServices.map((oracle: string) => (
+                    {(message.metadata?.oracleServices || Object.keys(message.metadata?.oracleData || {})).map((oracle: string) => (
                       <button
                         key={oracle}
                         onClick={() => downloadOracleData(oracle, message.metadata?.oracleData?.[oracle])}
@@ -725,19 +841,384 @@ const ChatMessage: React.FC<{ message: Message }> = ({ message }) => {
                         {oracle.replace('-oracle', '')}
                       </button>
                     ))}
-                    {message.metadata?.oracleData && (
+                    {message.metadata?.oracleData ? (
                       <button
-                        onClick={() => downloadAllOracleData(message.metadata.oracleData)}
+                        onClick={() => downloadAllOracleData(message.metadata!.oracleData)}
                         className="flex items-center gap-1 px-2 py-1 text-xs bg-green-50 hover:bg-green-100 dark:bg-green-900/20 dark:hover:bg-green-900/40 text-green-700 dark:text-green-300 rounded border border-green-200 dark:border-green-800 transition-colors"
                         title="Download all oracle data as JSON"
                       >
                         <Download className="w-3 h-3" />
                         All Data
                       </button>
-                    )}
+                    ) : null}
+                    {/* One-click XLSX when pdf-parser tables available */}
+                    {(() => {
+                      try {
+                        const pdfData = message.metadata?.oracleData?.['pdf-parser'];
+                        const resultsArr = pdfData?.data?.results || [];
+                        let tables = resultsArr.flatMap((r: any) => Array.isArray(r?.tables) ? r.tables : []);
+                        // Fallback: parse markdown tables from assistant content when no tables detected by oracle
+                        if (!Array.isArray(tables) || tables.length === 0) {
+                          try {
+                            const md = String((message as any)?.content || '');
+                            const mdTables = extractMarkdownTables(md);
+                            if (mdTables.length > 0) tables = mdTables;
+                          } catch {}
+                        }
+                        if (!Array.isArray(tables) || tables.length === 0) return null;
+                        const onServerExport = async () => {
+                          try {
+                            let columnSynonyms: any = undefined;
+                            try {
+                              const override = localStorage.getItem('table_column_synonyms');
+                              if (override) columnSynonyms = JSON.parse(override);
+                            } catch {}
+                            const resp = await fetch('/api/export/xlsx', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ tables, columnSynonyms, filename: 'items' })
+                            });
+                            if (!resp.ok) throw new Error('Export failed');
+                            const data = await resp.json();
+                            const url = data?.url;
+                            if (url) {
+                              window.open(url, '_blank');
+                              toast.success('Download starting...');
+                            } else {
+                              throw new Error('No URL returned');
+                            }
+                          } catch (e) {
+                            toast.error('Export failed');
+                          }
+                        };
+                        const downloadCombined = async () => {
+                          try {
+                            const XLSX: any = await import('xlsx');
+                            let synonyms = {
+                              product: ['product','item','name','description'],
+                              quantity: ['qty','quantity','amount','count'],
+                              unitPrice: ['unit price','price'],
+                              totalPrice: ['total','line total','sum']
+                            } as any;
+                            try { const override = localStorage.getItem('table_column_synonyms'); if (override) synonyms = JSON.parse(override); } catch {}
+
+                            const normalizeHeader = (h: string) => String(h || '').trim().toLowerCase();
+                            const matchIndex = (headers: string[], keys: string[]) => {
+                              const set = new Set(keys.map(k => k.toLowerCase()));
+                              for (let i = 0; i < headers.length; i++) if (set.has(normalizeHeader(headers[i]))) return i;
+                              for (let i = 0; i < headers.length; i++) {
+                                const h = normalizeHeader(headers[i]);
+                                const keysArr = Array.from(set);
+                                for (let j = 0; j < keysArr.length; j++) if (h.includes(keysArr[j])) return i;
+                              }
+                              return -1;
+                            };
+                            const sanitize = (v: any): string => String(v ?? '').trim();
+                            const normalizeNumber = (raw: any, fractionDigits = 2): number => {
+                              let s = sanitize(raw).replace(/\s+/g,'').replace(/[^0-9,.-]/g,'');
+                              const lastComma = s.lastIndexOf(',');
+                              const lastDot = s.lastIndexOf('.');
+                              if (lastComma !== -1 && lastDot !== -1) { if (lastComma > lastDot) { s = s.replace(/\./g,'').replace(/,/g,'.'); } else { s = s.replace(/,/g,''); } }
+                              else if (lastComma !== -1) { s = s.replace(/,/g,'.'); }
+                              const n = parseFloat(s); return Number.isFinite(n) ? parseFloat(n.toFixed(fractionDigits)) : 0;
+                            };
+                            const normalizeQty = (raw: any): number => {
+                              let s = sanitize(raw).replace(/\s+/g,'').replace(/[^0-9,.-]/g,'');
+                              const lastComma = s.lastIndexOf(','); const lastDot = s.lastIndexOf('.');
+                              if (lastComma !== -1 && lastDot !== -1) { if (lastComma > lastDot) { s = s.replace(/\./g,'').replace(/,/g,'.'); } else { s = s.replace(/,/g,''); } }
+                              else if (lastComma !== -1) { s = s.replace(/,/g,'.'); }
+                              const n = parseFloat(s); if (!Number.isFinite(n)) return 0; return Math.abs(n - Math.round(n)) < 1e-6 ? Math.round(n) : parseFloat(n.toFixed(3));
+                            };
+
+                            type Row = { product: string; qty: number; unit: number; total: number };
+                            const combined: Record<string, Row> = {};
+                            tables.forEach((t: any[][]) => {
+                              const aoa = Array.isArray(t) ? t : [];
+                              if (aoa.length === 0) return;
+                              const headers = (aoa[0] || []).map((h: any) => String(h ?? ''));
+                              const productIdx = matchIndex(headers, synonyms.product);
+                              const qtyIdx = matchIndex(headers, synonyms.quantity);
+                              const unitIdx = matchIndex(headers, synonyms.unitPrice);
+                              const totalIdx = matchIndex(headers, synonyms.totalPrice);
+                              for (let r = 1; r < aoa.length; r++) {
+                                const row = aoa[r] || [];
+                                const product = String(productIdx >= 0 ? row[productIdx] ?? '' : '').trim();
+                                if (!product) continue;
+                                const qty = normalizeQty(qtyIdx >= 0 ? row[qtyIdx] : '');
+                                const unit = normalizeNumber(unitIdx >= 0 ? row[unitIdx] : '');
+                                const total = normalizeNumber(totalIdx >= 0 ? row[totalIdx] : (unit * qty));
+                                const key = product.toLowerCase();
+                                if (!combined[key]) combined[key] = { product, qty: 0, unit, total: 0 };
+                                combined[key].qty += qty;
+                                // Prefer unit if present; recompute total from unit*qty; else sum totals
+                                if (unit > 0) combined[key].total = parseFloat((combined[key].qty * unit).toFixed(2));
+                                else combined[key].total += total;
+                                if (unit > 0) combined[key].unit = unit; // keep last seen unit
+                              }
+                            });
+
+                            const out: any[][] = [['Product','Quantity','Unit Price','Total']];
+                            Object.values(combined).forEach((r) => {
+                              out.push([r.product, r.qty, r.unit.toFixed(2), r.total.toFixed(2)]);
+                            });
+                            const wb = XLSX.utils.book_new();
+                            const ws = XLSX.utils.aoa_to_sheet(out);
+                            XLSX.utils.book_append_sheet(wb, ws, 'Items_Combined');
+                            const filename = `items_combined_${new Date().toISOString().replace(/[:.]/g,'-')}.xlsx`;
+                            XLSX.writeFile(wb, filename);
+                          } catch (e) {
+                            console.error('XLSX combined export failed:', e);
+                          }
+                        };
+
+                        // Bind to avoid scope issues
+                        // Use a function reference so it's in scope for both buttons
+                        const handleDownloadCombined = async () => { try { await downloadCombined(); } catch {} };
+                        return (
+                          <button
+                            onClick={onServerExport}
+                            className="flex items-center gap-1 px-2 py-1 text-xs bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/20 dark:hover:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 rounded border border-indigo-200 dark:border-indigo-800 transition-colors"
+                            title="Download Excel"
+                          >
+                            <Download className="w-3 h-3" /> Download Excel
+                          </button>
+                        );
+                      } catch {
+                        return null;
+                      }
+                    })()}
+                    
                   </div>
                 </div>
               )}
+              {/* PDF Parser detailed UI: Tabs for Text, Tables, Summary */}
+              {message.metadata?.oracleData?.['pdf-parser']?.data?.results && (() => {
+                try {
+                  const results = message.metadata.oracleData['pdf-parser'].data.results;
+                  const first = Array.isArray(results) && results[0];
+                  const tables = first?.tables || [];
+                  const pagesText: string[] = first?.pages_text || [];
+
+                  // Local tab state via closure-friendly id
+                  const tabId = `pdf-ui-${message.id}`;
+                  const ensureState = () => {
+                    const el = document.getElementById(tabId);
+                    if (!el) return;
+                    if (!el.dataset.activeTab) el.dataset.activeTab = 'text';
+                    if (!el.dataset.page) el.dataset.page = '1';
+                    if (!el.dataset.tableIndex) el.dataset.tableIndex = '0';
+                    if (!el.dataset.tablePage) el.dataset.tablePage = '1';
+                  };
+
+                  const setActive = (t: 'text' | 'tables' | 'summary') => {
+                    const el = document.getElementById(tabId);
+                    if (el) el.dataset.activeTab = t;
+                  };
+                  const setPage = (p: number) => {
+                    const el = document.getElementById(tabId);
+                    if (el) el.dataset.page = String(p);
+                  };
+
+                  const setTableIndex = (i: number) => {
+                    const el = document.getElementById(tabId);
+                    if (el) {
+                      const max = Math.max(1, tables.length) - 1;
+                      el.dataset.tableIndex = String(Math.max(0, Math.min(max, i)));
+                      el.dataset.tablePage = '1';
+                    }
+                  };
+                  const setTablePage = (p: number) => {
+                    const el = document.getElementById(tabId);
+                    if (!el) return;
+                    const idx = Number(el.dataset.tableIndex || '0');
+                    const rows = (tables[idx] || []).length - 1; // minus header
+                    const per = 20;
+                    const maxPage = Math.max(1, Math.ceil(Math.max(0, rows) / per));
+                    el.dataset.tablePage = String(Math.max(1, Math.min(maxPage, p)));
+                  };
+
+                  // Render helpers
+                  const renderText = () => {
+                    const el = document.getElementById(tabId);
+                    const page = Math.max(1, Math.min((pagesText?.length || 1), Number(el?.dataset.page || '1')));
+                    const text = pagesText && pagesText.length > 0 ? pagesText[page - 1] : (first?.content || '');
+                    return (
+                      <div>
+                        <div className="flex items-center justify-between mb-2">
+                          <div className="text-xs text-gray-500 dark:text-gray-400">Page {page}{pagesText?.length ? ` / ${pagesText.length}` : ''}</div>
+                          {pagesText?.length > 1 && (
+                            <div className="flex items-center gap-2">
+                              <button className="px-2 py-0.5 text-xs border rounded" onClick={() => setPage(Math.max(1, page - 1))}>Prev</button>
+                              <button className="px-2 py-0.5 text-xs border rounded" onClick={() => setPage(Math.min((pagesText?.length || 1), page + 1))}>Next</button>
+                            </div>
+                          )}
+                        </div>
+                        <pre className="whitespace-pre-wrap text-xs bg-gray-50 dark:bg-gray-900 p-3 rounded border border-gray-200 dark:border-gray-700 max-h-80 overflow-auto">{text}</pre>
+                      </div>
+                    );
+                  };
+
+                  const renderTables = () => {
+                    if (!tables || tables.length === 0) {
+                      return <div className="text-xs text-gray-500 dark:text-gray-400">No tables detected.</div>;
+                    }
+                    const el = document.getElementById(tabId);
+                    const idx = Math.max(0, Math.min(tables.length - 1, Number(el?.dataset.tableIndex || '0')));
+                    const per = 20;
+                    const hdr = (tables[idx] && tables[idx][0]) || [];
+                    const startRow = ((Number(el?.dataset.tablePage || '1') - 1) * per) + 1; // skip header
+                    const body = (tables[idx] || []).slice(startRow, startRow + per);
+                    const totalRows = (tables[idx] || []).length - 1;
+                    const maxPage = Math.max(1, Math.ceil(Math.max(0, totalRows) / per));
+
+                    const downloadJson = () => {
+                      try {
+                        const data = { tables };
+                        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `pdf_tables_${new Date().toISOString().replace(/[:.]/g,'-')}.json`;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                      } catch {}
+                    };
+                    const toCsv = (rows: any[][]) => {
+                      return rows.map(r => (r || []).map(c => {
+                        const s = String(c ?? '');
+                        if (/[",\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+                        return s;
+                      }).join(',')).join('\n');
+                    };
+                    const downloadCsvCurrent = () => {
+                      try {
+                        const rows = tables[idx] || [];
+                        const csv = toCsv(rows);
+                        const blob = new Blob([csv], { type: 'text/csv' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `table_${idx + 1}.csv`;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                      } catch {}
+                    };
+                    const downloadCsvAll = () => {
+                      try {
+                        const parts: string[] = [];
+                        tables.forEach((t: any[][], i: number) => {
+                          parts.push(`# Table ${i + 1}`);
+                          parts.push(toCsv(t || []));
+                          parts.push('');
+                        });
+                        const blob = new Blob([parts.join('\n')], { type: 'text/csv' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `tables_all.csv`;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                      } catch {}
+                    };
+                    const downloadXlsxAll = async () => {
+                      try {
+                        const XLSX: any = await import('xlsx');
+                        const wb = XLSX.utils.book_new();
+                        tables.forEach((t: any[][], i: number) => {
+                          const aoa = Array.isArray(t) ? t : [];
+                          const ws = XLSX.utils.aoa_to_sheet(aoa);
+                          const name = `Table_${i + 1}`.slice(0, 31);
+                          XLSX.utils.book_append_sheet(wb, ws, name);
+                        });
+                        const filename = `tables_${new Date().toISOString().replace(/[:.]/g,'-')}.xlsx`;
+                        XLSX.writeFile(wb, filename);
+                      } catch (e) {
+                        console.error('XLSX export failed:', e);
+                      }
+                    };
+                    return (
+                      <div>
+                        <div className="flex items-center gap-3 mb-2 flex-wrap">
+                          <div className="inline-flex items-center gap-2 text-xs">
+                            <button onClick={() => setTableIndex(idx - 1)} className="px-2 py-0.5 border rounded" disabled={idx === 0}>Prev table</button>
+                            <span>Table {idx + 1} / {tables.length}</span>
+                            <button onClick={() => setTableIndex(idx + 1)} className="px-2 py-0.5 border rounded" disabled={idx >= tables.length - 1}>Next table</button>
+                          </div>
+                          <div className="inline-flex items-center gap-2 text-xs">
+                            <button onClick={() => setTablePage((Number(el?.dataset.tablePage || '1') - 1))} className="px-2 py-0.5 border rounded" disabled={Number(el?.dataset.tablePage || '1') <= 1}>Prev rows</button>
+                            <span>Page {Number(el?.dataset.tablePage || '1')} / {maxPage}</span>
+                            <button onClick={() => setTablePage((Number(el?.dataset.tablePage || '1') + 1))} className="px-2 py-0.5 border rounded" disabled={Number(el?.dataset.tablePage || '1') >= maxPage}>Next rows</button>
+                          </div>
+                          <div className="inline-flex items-center gap-2 text-xs">
+                            <button onClick={downloadJson} className="inline-flex items-center gap-1 px-2 py-0.5 bg-blue-50 hover:bg-blue-100 dark:bg-blue-900/20 dark:hover:bg-blue-900/40 text-blue-700 dark:text-blue-300 rounded border border-blue-200 dark:border-blue-800"><Download className="w-3 h-3" /> JSON</button>
+                            <button onClick={downloadCsvCurrent} className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 rounded border border-emerald-200 dark:border-emerald-800"><Download className="w-3 h-3" /> CSV (table)</button>
+                            <button onClick={downloadCsvAll} className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:hover:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 rounded border border-emerald-200 dark:border-emerald-800"><Download className="w-3 h-3" /> CSV (all)</button>
+                            <button onClick={downloadXlsxAll} className="inline-flex items-center gap-1 px-2 py-0.5 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-900/20 dark:hover:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 rounded border border-indigo-200 dark:border-indigo-800"><Download className="w-3 h-3" /> XLSX (all sheets)</button>
+                          </div>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="min-w-full border border-gray-200 dark:border-gray-700 rounded-lg text-xs">
+                            <thead>
+                              <tr>
+                                {hdr.map((h: any, hidx: number) => (
+                                  <th key={hidx} className="px-2 py-1 bg-gray-100 dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 text-left">{String(h)}</th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {body.map((r: any[], ridx: number) => (
+                                <tr key={ridx}>
+                                  {r.map((c: any, cidx: number) => (
+                                    <td key={cidx} className="px-2 py-1 border-b border-gray-200 dark:border-gray-700">{String(c)}</td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    );
+                  };
+
+                  const renderSummary = () => {
+                    const conf = typeof first?.metadata?.confidence === 'number' ? `${(first.metadata.confidence * 100).toFixed(0)}% extraction confidence` : 'confidence n/a';
+                    const pages = Number(first?.metadata?.pages) || undefined;
+                    return (
+                      <div className="text-xs text-gray-700 dark:text-gray-200">
+                        <div className="mb-2">{pages ? `${pages} page(s)` : ''} • {conf}</div>
+                        <div className="text-gray-600 dark:text-gray-300">Ask a question about the document to get a grounded model answer. The model is constrained to the parsed text/tables.</div>
+                      </div>
+                    );
+                  };
+
+                  // Container with data-* to track tab/page state without React state
+                  setTimeout(ensureState, 0);
+                  return (
+                    <div id={tabId} className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700" data-active-tab="text" data-page="1">
+                      <div className="flex items-center gap-2 mb-3">
+                        <button onClick={() => setActive('text')} className="px-2 py-1 text-xs border rounded">Text</button>
+                        <button onClick={() => setActive('tables')} className="px-2 py-1 text-xs border rounded inline-flex items-center gap-1"><Table className="w-3 h-3" /> Tables</button>
+                        <button onClick={() => setActive('summary')} className="px-2 py-1 text-xs border rounded">Summary</button>
+                      </div>
+                      {(() => {
+                        const el = document.getElementById(tabId);
+                        const active = (el?.dataset.activeTab as any) || 'text';
+                        if (active === 'tables') return renderTables();
+                        if (active === 'summary') return renderSummary();
+                        return renderText();
+                      })()}
+                    </div>
+                  );
+                } catch {
+                  return null;
+                }
+              })()}
             </div>
           )}
           
@@ -754,3 +1235,30 @@ const ChatMessage: React.FC<{ message: Message }> = ({ message }) => {
 };
 
 export default ChatMessage; 
+
+// --- Local helpers ---
+function extractMarkdownTables(md: string): any[][][] {
+  try {
+    const tables: any[][][] = [];
+    const lines = md.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      if (/^\|.*\|$/.test(lines[i]) && i + 1 < lines.length && /^\|\s*-+/.test(lines[i + 1])) {
+        const header = splitMdRow(lines[i]);
+        const rows: any[][] = [header];
+        i += 2; // skip separator
+        while (i < lines.length && /^\|.*\|$/.test(lines[i])) {
+          rows.push(splitMdRow(lines[i]));
+          i++;
+        }
+        tables.push(rows);
+      }
+    }
+    return tables;
+  } catch {
+    return [];
+  }
+}
+
+function splitMdRow(row: string): string[] {
+  return row.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+}

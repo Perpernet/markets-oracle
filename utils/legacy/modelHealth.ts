@@ -70,7 +70,7 @@ export async function checkModelHealth(modelId: string): Promise<ModelHealth> {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${process.env.ORAICLE_API_KEY || 'oai-live-690b0b0f6de300df61add439b72029e36b6f81ab4fd707b35392b4f9b98dbca4ed0d0c03fc1c1232fa9a68b3cd0ed5cc6523b327185fb0e4e9baddd6445e4f8f'}`
+        'Authorization': `Bearer ${process.env.ORAICLE_API_KEY || ''}`
       },
       body: JSON.stringify({
         model: modelId,

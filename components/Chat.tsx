@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, FormEvent } from 'react';
+import Switch from './ui/Switch';
 import ChatMessage from './ChatMessage';
 import { DocumentSessionHandler } from './DocumentSessionHandler';
 import { UniversalResponseHandler, ResponseData } from './UniversalResponseHandler';
@@ -31,6 +32,9 @@ export default function Chat({ selectedModel, selectedServices }: ChatProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
+  const [ocrEnabled, setOcrEnabled] = useState<boolean>(true);
+  const [ocrLang, setOcrLang] = useState<string>('eng');
+  const [reuseLastPdf, setReuseLastPdf] = useState<boolean>(true);
   const [hasDocumentSessions, setHasDocumentSessions] = useState<boolean>(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -89,7 +93,10 @@ export default function Chat({ selectedModel, selectedServices }: ChatProps) {
         body: JSON.stringify({
           messages: apiMessages,
           model: selectedModel,
-          services: selectedServices
+          oracleServices: selectedServices,
+          ocr_enabled: ocrEnabled,
+          ocr_lang: ocrLang,
+          reuse_last_uploaded: reuseLastPdf
         })
       });
 
@@ -249,6 +256,28 @@ export default function Chat({ selectedModel, selectedServices }: ChatProps) {
             >
               {loading ? 'Sending...' : 'Send'}
             </button>
+          </div>
+          {/* Attachment & OCR controls (compact, OpenAI-style) */}
+          <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-gray-600 dark:text-gray-300">
+            <label className="inline-flex items-center gap-1">
+              <input type="checkbox" checked={ocrEnabled} onChange={(e) => setOcrEnabled(e.target.checked)} />
+              OCR
+            </label>
+            <label className="inline-flex items-center gap-1">
+              Lang:
+              <input value={ocrLang} onChange={(e) => setOcrLang(e.target.value)} className="w-16 px-1 py-0.5 border rounded text-xs bg-white dark:bg-gray-800" />
+            </label>
+            {selectedServices?.includes('pdf-parser') && (
+              <div className="ml-auto">
+                <Switch
+                  checked={reuseLastPdf}
+                  onChange={setReuseLastPdf}
+                  label={<span className="text-gray-500 dark:text-gray-400">Use last uploaded PDF</span>}
+                  ariaLabel="Toggle reuse of last uploaded PDF"
+                  size="md"
+                />
+              </div>
+            )}
           </div>
         </form>
       </div>

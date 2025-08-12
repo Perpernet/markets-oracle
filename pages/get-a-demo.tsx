@@ -1,4 +1,4 @@
-import { ArrowRight } from 'lucide-react';
+import React from 'react';
 import Link from 'next/link';
 
 export default function GetADemo() {
@@ -27,7 +27,7 @@ export default function GetADemo() {
         </div>
         <Link href="/" className="inline-flex items-center justify-center px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all duration-200 text-base group">
           Back to Home
-          <ArrowRight className="h-5 w-5 ml-2 group-hover:translate-x-1 transition-transform" />
+          <span className="ml-2" aria-hidden>→</span>
         </Link>
       </div>
     </div>

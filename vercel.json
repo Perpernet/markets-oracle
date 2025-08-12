@@ -9,11 +9,20 @@
     "pages/api/oracles/web-search.ts": {
       "maxDuration": 30
     },
-    "pages/api/oracles/brave-search.ts": {
+    "pages/api/oracles/pdf-parser.ts": {
+      "maxDuration": 60
+    },
+    "pages/api/export/xlsx.ts": {
+      "maxDuration": 60
+    },
+    "pages/api/export/xlsx-from-base64.ts": {
       "maxDuration": 30
     },
-    "pages/api/upload.ts": {
-      "maxDuration": 30
+    "pages/api/extract.ts": {
+      "maxDuration": 60
+    },
+    "pages/api/knowledge-base/upload.ts": {
+      "maxDuration": 60
     },
     "pages/api/models/list.ts": {
       "maxDuration": 30

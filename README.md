@@ -37,6 +37,11 @@ BRAVE_SEARCH_API_KEY=your_brave_search_api_key
 IO_NET_API_TOKEN=your_io_net_api_token
 ORAICLE_API_KEY=your_oraicle_api_key
 
+# Multilingual Support (Optional but Recommended)
+GOOGLE_TRANSLATE_API_KEY=your_google_translate_api_key
+# Get from: https://console.cloud.google.com/apis/credentials
+# Enable "Cloud Translation API" for universal language support
+
 # Configuration
 NEXT_PUBLIC_BASE_URL=https://your-domain.vercel.app
 NEXTAUTH_URL=https://your-domain.vercel.app
@@ -69,6 +74,18 @@ CONFIG_MANAGEMENT_API_KEY=your_config_management_key
    # or
    yarn dev
    ```
+
+### Docker (recommended)
+
+```bash
+docker compose up --build
+```
+
+Services started:
+- Web: http://localhost:3000 (Next.js dev server)
+- PDF Parser: http://localhost:8080 (FastAPI)
+
+Override parser URL with `PDF_PARSER_URL` in `.env.local` if needed.
 
 4. **Build for production**:
    ```bash

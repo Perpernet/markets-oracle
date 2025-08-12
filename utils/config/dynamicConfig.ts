@@ -69,6 +69,11 @@ const SystemConfigSchema = z.object({
     enabled: z.boolean(),
     logLevel: z.enum(['debug', 'info', 'warn', 'error']),
   }),
+  storage: z
+    .object({
+      knowledgeBaseMaxBytes: z.number(),
+    })
+    .optional(),
 });
 
 // Configuration interfaces
@@ -137,6 +142,9 @@ export interface SystemConfig {
   monitoring: {
     enabled: boolean;
     logLevel: 'debug' | 'info' | 'warn' | 'error';
+  };
+  storage?: {
+    knowledgeBaseMaxBytes: number;
   };
 }
 
@@ -486,6 +494,14 @@ class DynamicConfigManager {
       monitoring: {
         enabled: true,
         logLevel: 'info',
+      },
+      storage: {
+        knowledgeBaseMaxBytes: (() => {
+          const envVal = process.env.NEXT_PUBLIC_KB_MAX_BYTES || process.env.KB_MAX_BYTES;
+          const parsed = envVal ? Number(envVal) : NaN;
+          const fallback = 50 * 1024 * 1024; // 50 MB fallback
+          return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+        })(),
       },
     };
 

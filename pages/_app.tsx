@@ -23,6 +23,8 @@ function MyApp({ Component, pageProps }: AppProps) {
         <meta name="description" content="AI chat with oracle capabilities" />
         <link rel="icon" href="/favicon.ico" />
         
+        
+        
         {/* Open Graph Meta Tags */}
         <meta property="og:title" content="Oraicle AI Chat" />
         <meta property="og:description" content="The most advanced AI platform with industry-leading models and oracles. RAW AI Models & Oracles - Unprocessed data for expert coders." />
@@ -41,7 +43,7 @@ function MyApp({ Component, pageProps }: AppProps) {
         
         {/* Additional Meta Tags */}
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="theme-color" content="#3B82F6" />
+        <meta name="color-scheme" content="light dark" />
         <meta name="keywords" content="AI, chat, oracle, models, artificial intelligence, machine learning, natural language processing" />
       </Head>
       

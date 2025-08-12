@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import Head from 'next/head';
-import ServiceTierSelector, { ServiceTier } from '../components/ServiceTierSelector';
-import BasicOracleInterface from '../components/BasicOracleInterface';
-import ChatInterface from '../components/ChatInterface';
-import TestingPanel from '../components/TestingPanel';
-import { Shield, Code, Building, ArrowLeft } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
+
+const ServiceTierSelector = dynamic(() => import('../components/ServiceTierSelector'), { ssr: false });
+type ServiceTier = 'basic' | 'advanced' | 'enterprise';
+const BasicOracleInterface = dynamic(() => import('../components/BasicOracleInterface'), { ssr: false });
+const ChatInterface = dynamic(() => import('../components/ChatInterface'), { ssr: false });
+const TestingPanel = dynamic(() => import('../components/TestingPanel'), { ssr: false });
 
 const ServiceTiersPage: React.FC = () => {
   const [selectedTier, setSelectedTier] = useState<ServiceTier>('basic');
@@ -20,8 +22,8 @@ const ServiceTiersPage: React.FC = () => {
         return (
           <div className="space-y-6">
             <div className="bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-6">
-              <div className="flex items-center space-x-3 mb-4">
-                <Code className="h-6 w-6 text-green-600 dark:text-green-400" />
+                <div className="flex items-center space-x-3 mb-4">
+                  <span className="text-green-600 dark:text-green-400 text-xl" aria-hidden>💻</span>
                 <h2 className="text-xl font-semibold text-green-900 dark:text-green-100">
                   Advanced Developer Mode
                 </h2>
@@ -57,8 +59,8 @@ const ServiceTiersPage: React.FC = () => {
         return (
           <div className="space-y-6">
             <div className="bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 rounded-lg p-6">
-              <div className="flex items-center space-x-3 mb-4">
-                <Building className="h-6 w-6 text-purple-600 dark:text-purple-400" />
+                <div className="flex items-center space-x-3 mb-4">
+                  <span className="text-purple-600 dark:text-purple-400 text-xl" aria-hidden>🏢</span>
                 <h2 className="text-xl font-semibold text-purple-900 dark:text-purple-100">
                   Enterprise Solutions
                 </h2>
@@ -99,34 +101,56 @@ const ServiceTiersPage: React.FC = () => {
                   Enterprise Contact Form
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <input
-                    type="text"
-                    placeholder="Company Name"
-                    className="p-3 border border-purple-200 dark:border-purple-700 rounded-lg bg-white dark:bg-gray-800"
-                  />
-                  <input
-                    type="email"
-                    placeholder="Business Email"
-                    className="p-3 border border-purple-200 dark:border-purple-700 rounded-lg bg-white dark:bg-gray-800"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Expected Volume (requests/month)"
-                    className="p-3 border border-purple-200 dark:border-purple-700 rounded-lg bg-white dark:bg-gray-800"
-                  />
-                  <select className="p-3 border border-purple-200 dark:border-purple-700 rounded-lg bg-white dark:bg-gray-800">
-                    <option>Use Case</option>
-                    <option>Customer Support</option>
-                    <option>Data Analysis</option>
-                    <option>Content Generation</option>
-                    <option>Research & Development</option>
-                    <option>Other</option>
-                  </select>
+                  <div>
+                    <label htmlFor="enterprise-company-name" className="block text-sm font-medium text-purple-900 dark:text-purple-100 mb-1">Company Name</label>
+                    <input
+                      id="enterprise-company-name"
+                      type="text"
+                      placeholder="Company Name"
+                      className="w-full p-3 border border-purple-200 dark:border-purple-700 rounded-lg bg-white dark:bg-gray-800"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="enterprise-business-email" className="block text-sm font-medium text-purple-900 dark:text-purple-100 mb-1">Business Email</label>
+                    <input
+                      id="enterprise-business-email"
+                      type="email"
+                      placeholder="Business Email"
+                      className="w-full p-3 border border-purple-200 dark:border-purple-700 rounded-lg bg-white dark:bg-gray-800"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="enterprise-expected-volume" className="block text-sm font-medium text-purple-900 dark:text-purple-100 mb-1">Expected Volume (requests/month)</label>
+                    <input
+                      id="enterprise-expected-volume"
+                      type="text"
+                      placeholder="Expected Volume (requests/month)"
+                      className="w-full p-3 border border-purple-200 dark:border-purple-700 rounded-lg bg-white dark:bg-gray-800"
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="enterprise-use-case" className="block text-sm font-medium text-purple-900 dark:text-purple-100 mb-1">Use Case</label>
+                    <select id="enterprise-use-case" className="w-full p-3 border border-purple-200 dark:border-purple-700 rounded-lg bg-white dark:bg-gray-800">
+                      <option>Use Case</option>
+                      <option>Customer Support</option>
+                      <option>Data Analysis</option>
+                      <option>Content Generation</option>
+                      <option>Research & Development</option>
+                      <option>Other</option>
+                    </select>
+                  </div>
                 </div>
-                <textarea
-                  placeholder="Tell us about your specific requirements..."
-                  className="w-full mt-4 p-3 border border-purple-200 dark:border-purple-700 rounded-lg bg-white dark:bg-gray-800 h-24"
-                />
+                <div className="mt-4">
+                  <label htmlFor="enterprise-requirements" className="block text-sm font-medium text-purple-900 dark:text-purple-100 mb-1">Requirements</label>
+                  <textarea
+                    id="enterprise-requirements"
+                    placeholder="Tell us about your specific requirements..."
+                    className="w-full p-3 border border-purple-200 dark:border-purple-700 rounded-lg bg-white dark:bg-gray-800 h-24"
+                  />
+                </div>
                 <button className="w-full mt-4 bg-purple-600 hover:bg-purple-700 text-white py-3 rounded-lg font-medium transition-colors">
                   Request Enterprise Consultation
                 </button>
@@ -160,7 +184,7 @@ const ServiceTiersPage: React.FC = () => {
                   href="/"
                   className="flex items-center space-x-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
                 >
-                  <ArrowLeft className="h-5 w-5" />
+                  <span aria-hidden>←</span>
                   <span>Back to Home</span>
                 </Link>
                 <div className="h-6 w-px bg-gray-300 dark:bg-gray-600"></div>
@@ -197,9 +221,9 @@ const ServiceTiersPage: React.FC = () => {
                   onClick={() => setShowInterface(true)}
                   className="inline-flex items-center px-8 py-4 bg-blue-600 hover:bg-blue-700 text-white text-lg font-medium rounded-lg transition-colors"
                 >
-                  {selectedTier === 'basic' && <Shield className="h-5 w-5 mr-2" />}
-                  {selectedTier === 'advanced' && <Code className="h-5 w-5 mr-2" />}
-                  {selectedTier === 'enterprise' && <Building className="h-5 w-5 mr-2" />}
+                  <span className="mr-2" aria-hidden>
+                    {selectedTier === 'basic' ? '🛡️' : selectedTier === 'advanced' ? '💻' : '🏢'}
+                  </span>
                   {selectedTier === 'basic' && 'Start with Basic Oracle'}
                   {selectedTier === 'advanced' && 'Access Developer Platform'}
                   {selectedTier === 'enterprise' && 'Explore Enterprise Solutions'}
@@ -211,9 +235,9 @@ const ServiceTiersPage: React.FC = () => {
               {/* Current Tier Indicator */}
               <div className="mb-6">
                 <div className="flex items-center space-x-3">
-                  {selectedTier === 'basic' && <Shield className="h-6 w-6 text-blue-500" />}
-                  {selectedTier === 'advanced' && <Code className="h-6 w-6 text-green-500" />}
-                  {selectedTier === 'enterprise' && <Building className="h-6 w-6 text-purple-500" />}
+                  <span aria-hidden>
+                    {selectedTier === 'basic' ? '🛡️' : selectedTier === 'advanced' ? '💻' : '🏢'}
+                  </span>
                   <div>
                     <h2 className="text-2xl font-bold text-gray-900 dark:text-white">
                       {selectedTier === 'basic' && 'Basic Oracle Service'}

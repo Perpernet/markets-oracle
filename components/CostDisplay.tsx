@@ -58,7 +58,7 @@ const CostDisplay: React.FC<CostDisplayProps> = ({
           {/* Vision Usage Cost */}
           {visionUsageCost && visionUsageCost > 0 && (
             <div className="flex justify-between text-purple-600 dark:text-purple-400">
-              <span>Vision Processing:</span>
+              <span>Vision (Qwen-VL):</span>
               <span>${visionUsageCost.toFixed(6)}</span>
             </div>
           )}

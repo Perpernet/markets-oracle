@@ -1,10 +1,7 @@
 import React, { useState } from 'react';
-import { 
-  Code, Copy, Download, Settings, User, Bot, Zap, DollarSign, 
-  FileJson, Terminal, Eye, EyeOff, BarChart2, Wrench, 
-  MessageSquare, Calculator, CheckCircle, AlertTriangle,
-  Layers, Database, RefreshCw, Play, Clock, Target
-} from 'lucide-react';
+import Switch from './ui/Switch';
+// Icons removed from SSR; use emoji fallbacks in labels
+import { Copy, Download, Eye } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 
 interface TestingPanelProps {
@@ -40,31 +37,31 @@ const TestingPanel: React.FC<TestingPanelProps> = ({
     basic: {
       name: 'Basic Integration',
       description: 'Simple API code for quick integration',
-      icon: Code,
+      icon: () => <span aria-hidden>💡</span>,
       color: 'blue'
     },
     developer: {
       name: 'Developer Mode',
       description: 'Full control with system messages and custom settings',
-      icon: Terminal,
+      icon: () => <span aria-hidden>💻</span>,
       color: 'green'
     },
     pricing: {
       name: 'Cost Analysis',
       description: 'Detailed pricing breakdown and optimization',
-      icon: DollarSign,
+      icon: () => <span aria-hidden>💲</span>,
       color: 'yellow'
     },
     raw: {
       name: 'Raw Data Mode',
       description: 'Oracle-only responses and raw JSON outputs',
-      icon: Database,
+      icon: () => <span aria-hidden>🗄️</span>,
       color: 'purple'
     },
     business: {
       name: 'Business Apps',
       description: 'Enterprise features and custom integrations',
-      icon: Layers,
+      icon: () => <span aria-hidden>🧩</span>,
       color: 'indigo'
     }
   };
@@ -239,7 +236,7 @@ ${activeMode === 'business' ? `
     };
   };
 
-  const ModeIcon = testingModes[activeMode].icon;
+  const ModeIcon: any = testingModes[activeMode].icon as any;
 
   return (
     <div className="w-96 bg-white dark:bg-gray-800 border-l border-gray-200 dark:border-gray-700 flex flex-col max-h-screen">
@@ -253,6 +250,8 @@ ${activeMode === 'business' ? `
           <button
             onClick={onClose}
             className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded"
+            title="Close testing panel"
+            aria-label="Close testing panel"
           >
             <Eye className="w-4 h-4" />
           </button>
@@ -273,7 +272,7 @@ ${activeMode === 'business' ? `
                 }`}
                 title={config.description}
               >
-                <Icon className="w-3 h-3 mx-auto mb-1" />
+                <span className="w-3 h-3 mx-auto mb-1 inline-block" aria-hidden>{React.createElement(Icon as any, null)}</span>
                 <div className="text-xs font-medium">{config.name.split(' ')[0]}</div>
               </button>
             );
@@ -327,25 +326,20 @@ ${activeMode === 'business' ? `
 
           {/* Advanced Options */}
           <div className="space-y-2">
-            <label className="flex items-center space-x-2 text-xs">
-              <input
-                type="checkbox"
-                checked={rawOnly}
-                onChange={(e) => setRawOnly(e.target.checked)}
-                className="rounded"
-              />
-              <span className="text-gray-600 dark:text-gray-400">Raw responses only</span>
-            </label>
-            
-            <label className="flex items-center space-x-2 text-xs">
-              <input
-                type="checkbox"
-                checked={oracleOnly}
-                onChange={(e) => setOracleOnly(e.target.checked)}
-                className="rounded"
-              />
-              <span className="text-gray-600 dark:text-gray-400">Oracle data only (no model)</span>
-            </label>
+            <Switch
+              checked={rawOnly}
+              onChange={setRawOnly}
+              label={<span className="text-xs text-gray-600 dark:text-gray-400">Raw responses only</span>}
+              size="md"
+              ariaLabel="Toggle raw responses only"
+            />
+            <Switch
+              checked={oracleOnly}
+              onChange={setOracleOnly}
+              label={<span className="text-xs text-gray-600 dark:text-gray-400">Oracle data only (no model)</span>}
+              size="md"
+              ariaLabel="Toggle oracle data only"
+            />
           </div>
         </div>
       )}
@@ -390,6 +384,56 @@ ${activeMode === 'business' ? `
         </div>
       )}
 
+      {/* Embedded Extraction (LlamaParse-like) */}
+      <div className="p-4 border-b border-gray-200 dark:border-gray-700">
+        <h4 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Document Extraction</h4>
+        <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">Quickly extract data (TXT/MD/JSON/CSV/XLSX/PDF) from documents for A/B testing.</p>
+        {/* Surface TABLE_COLUMN_SYNONYMS editor (simple JSON) */}
+        <details className="mb-2">
+          <summary className="text-xs text-gray-600 dark:text-gray-400 cursor-pointer">Advanced: Column synonyms (JSON)</summary>
+          <div className="mt-2 text-xs text-gray-600 dark:text-gray-300">
+            <p className="mb-1">Update column synonyms used for canonical "Items & Prices" exports. This overrides the environment variable at runtime (saved in localStorage).</p>
+            <textarea id="synonyms-json" className="w-full p-2 border border-gray-200 dark:border-gray-700 rounded bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100" rows={6} placeholder='{"product":["product","item"],"quantity":["qty","quantity"],"unitPrice":["unit price","price"],"totalPrice":["total","sum"]}'></textarea>
+            <div className="mt-2 flex items-center gap-2">
+              <button
+                className="px-2 py-1 rounded bg-indigo-600 text-white hover:bg-indigo-700"
+                onClick={() => {
+                  try {
+                    const el = document.getElementById('synonyms-json') as HTMLTextAreaElement | null;
+                    if (!el) return;
+                    const val = el.value.trim();
+                    if (!val) return;
+                    JSON.parse(val); // validate
+                    localStorage.setItem('table_column_synonyms', val);
+                    alert('Synonyms saved locally. They will be used for new exports.');
+                  } catch (e) {
+                    alert('Invalid JSON');
+                  }
+                }}
+              >Save</button>
+              <button
+                className="px-2 py-1 rounded bg-gray-200 dark:bg-gray-700"
+                onClick={() => {
+                  localStorage.removeItem('table_column_synonyms');
+                  alert('Synonyms override cleared. Environment defaults will be used.');
+                }}
+              >Clear override</button>
+            </div>
+          </div>
+        </details>
+        <div className="rounded-lg border border-gray-200 dark:border-gray-700">
+          {/* Lazy import to avoid SSR issues */}
+          {typeof window !== 'undefined' && (() => {
+            try {
+              const Panel = require('../components/DocumentExtractionPanel').default;
+              return <Panel />;
+            } catch {
+              return null;
+            }
+          })()}
+        </div>
+      </div>
+
       {/* Code Display */}
       <div className="flex-1 flex flex-col min-h-0">
         <div className="p-4 border-b border-gray-200 dark:border-gray-700 flex items-center justify-between">
@@ -431,14 +475,14 @@ ${activeMode === 'business' ? `
             }}
             className="p-2 bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 rounded hover:bg-purple-200 dark:hover:bg-purple-900/50 transition-colors"
           >
-            <Database className="w-3 h-3 mx-auto mb-1" />
+            <span className="w-3 h-3 mx-auto mb-1 inline-block" aria-hidden>🗄️</span>
             Oracle Only
           </button>
           <button 
             onClick={() => setActiveMode('pricing')}
             className="p-2 bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300 rounded hover:bg-yellow-200 dark:hover:bg-yellow-900/50 transition-colors"
           >
-            <Calculator className="w-3 h-3 mx-auto mb-1" />
+            <span className="w-3 h-3 mx-auto mb-1 inline-block" aria-hidden>🧮</span>
             Cost Analysis
           </button>
         </div>

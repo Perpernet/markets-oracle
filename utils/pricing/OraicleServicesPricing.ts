@@ -84,6 +84,19 @@ export const ORAICLE_SERVICES: Record<string, OraicleService> = {
     category: 'generation',
     priceFormatted: '$0.02 per image'
   }
+  ,
+  'pdf-parser': {
+    id: 'pdf-parser',
+    name: 'PDF Parser',
+    description: 'Fast PDF text extraction with structure-aware processing (per page)',
+    price: 0.0015,
+    unit: 'per page',
+    competitorAvg: 0.003,
+    savings: 80,
+    available: true,
+    category: 'data',
+    priceFormatted: '$0.0015 per page'
+  }
 };
 
 export class OraicleServicesPricing {

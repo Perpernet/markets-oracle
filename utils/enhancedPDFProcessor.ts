@@ -155,12 +155,30 @@ export class EnhancedPDFProcessor {
           // Enhance with advanced table data
           tables: [
             ...basicDocument.structuredData.tables,
-            ...advancedData.extractedTables.map(table => ({
-              type: 'enhanced_table',
-              headers: table.headers,
-              rows: table.rows.map(row => row.cells.map(cell => cell.content)),
-              metadata: table.metadata
-            }))
+            ...advancedData.extractedTables.map((table: any) => {
+              // Normalize table structure defensively
+              const safeHeaders = Array.isArray(table?.headers) ? table.headers : (Array.isArray(table?.columns) ? table.columns : []);
+              let safeRows: any[][] = [];
+              try {
+                if (Array.isArray(table?.rows)) {
+                  safeRows = table.rows.map((row: any) => {
+                    if (Array.isArray(row?.cells)) return row.cells.map((cell: any) => (cell?.content ?? String(cell ?? '')));
+                    if (Array.isArray(row)) return row.map((c: any) => String(c ?? ''));
+                    return [];
+                  });
+                } else if (Array.isArray(table?.data)) {
+                  safeRows = (table.data as any[]).map((r: any) => Array.isArray(r) ? r.map((c: any) => String(c ?? '')) : []);
+                } else if (Array.isArray(table?.df)) {
+                  safeRows = (table.df as any[]).map((r: any) => Array.isArray(r) ? r.map((c: any) => String(c ?? '')) : []);
+                }
+              } catch {}
+              return {
+                type: 'enhanced_table',
+                headers: safeHeaders,
+                rows: safeRows,
+                metadata: table?.metadata || {}
+              };
+            })
           ]
         },
         advancedData: {

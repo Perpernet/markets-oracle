@@ -1,4 +1,4 @@
-import { Crown, ArrowRight } from 'lucide-react';
+import React from 'react';
 import Link from 'next/link';
 
 export default function Support() {
@@ -6,7 +6,7 @@ export default function Support() {
     <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-br from-oraicle-gray-50 via-blue-50 to-purple-100 dark:from-oraicle-dark-bg dark:via-blue-950 dark:to-purple-950 px-4 py-16">
       <div className="max-w-2xl w-full bg-white/95 dark:bg-oraicle-dark-card/95 backdrop-blur-xl rounded-2xl shadow-oraicle p-10 border border-gray-200/50 dark:border-oraicle-dark-border/50 text-center animate-fade-in">
         <div className="flex items-center justify-center mb-6">
-          <Crown className="h-8 w-8 text-purple-600 dark:text-purple-400 mr-3" />
+          <span className="mr-3 text-purple-600 dark:text-purple-400 text-2xl" aria-hidden>👑</span>
           <h1 className="text-3xl font-extrabold text-oraicle-gray-900 dark:text-white tracking-tight">24/7 Support</h1>
         </div>
         <p className="text-lg text-oraicle-gray-700 dark:text-gray-300 mb-8 font-medium leading-relaxed">
@@ -20,7 +20,7 @@ export default function Support() {
         </div>
         <Link href="/" className="inline-flex items-center justify-center px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all duration-200 text-base group">
           Back to Home
-          <ArrowRight className="h-5 w-5 ml-2 group-hover:translate-x-1 transition-transform" />
+          <span className="ml-2" aria-hidden>→</span>
         </Link>
       </div>
     </div>

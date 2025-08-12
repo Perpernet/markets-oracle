@@ -4,6 +4,7 @@
 import React, { useState, useCallback } from 'react';
 import { Upload, FileText, X, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
 import { DocumentUploadResponse, DocumentStatus } from '../types/knowledgeBase';
+// Using Tailwind-styled progress via Tailwind plugin
 
 interface KnowledgeBaseUploadProps {
   onUploadComplete?: (documentId: string) => void;
@@ -409,10 +410,12 @@ export default function KnowledgeBaseUpload({
 
               {/* Progress Bar */}
               {(fileInfo.status === 'uploading' || fileInfo.status === 'processing') && (
-                <div className="w-20 h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-blue-500 transition-all duration-300"
-                    style={{ width: `${fileInfo.progress}%` }}
+                <div className="w-20">
+                  <progress
+                    className="tw-progress h-2 w-full"
+                    value={fileInfo.progress}
+                    max={100}
+                    aria-label={`Upload progress for ${fileInfo.file.name}`}
                   />
                 </div>
               )}
@@ -422,8 +425,10 @@ export default function KnowledgeBaseUpload({
                 onClick={() => removeFile(fileInfo.id)}
                 className="p-1 text-gray-400 hover:text-red-500 rounded transition-colors"
                 disabled={fileInfo.status === 'uploading' || fileInfo.status === 'processing'}
+                aria-label={`Remove ${fileInfo.file.name}`}
+                title={`Remove ${fileInfo.file.name}`}
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           ))}

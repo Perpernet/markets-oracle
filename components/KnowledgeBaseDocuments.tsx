@@ -2,6 +2,7 @@
 // Platform AI Agents - Document Management Interface
 
 import React, { useState, useEffect } from 'react';
+import { dynamicConfig } from '../utils/config/dynamicConfig';
 import { FileText, Trash2, Search, Eye, Download, AlertCircle, CheckCircle, Loader2, Trash } from 'lucide-react';
 import { KnowledgeBaseDocument, KnowledgeBaseStats } from '../types/knowledgeBase';
 
@@ -28,6 +29,46 @@ export default function KnowledgeBaseDocuments({
   const [isLoading, setIsLoading] = useState(true);
   const [selectedDocuments, setSelectedDocuments] = useState<string[]>([]);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  // Storage cap controls need to be declared before any conditional returns to keep hooks stable
+  const [kbMaxBytes, setKbMaxBytes] = useState<number>(50 * 1024 * 1024);
+  const [defaultKbMaxBytes, setDefaultKbMaxBytes] = useState<number>(50 * 1024 * 1024);
+  const [kbMaxMbInput, setKbMaxMbInput] = useState<string>('50');
+
+  // Load default storage cap from dynamic config/localStorage
+  useEffect(() => {
+    let mounted = true;
+    dynamicConfig
+      .getConfiguration()
+      .then(cfg => {
+        if (!mounted) return;
+        const envOverride = process.env.NEXT_PUBLIC_KB_MAX_BYTES ? Number(process.env.NEXT_PUBLIC_KB_MAX_BYTES) : NaN;
+        const fromConfig = cfg.system.storage?.knowledgeBaseMaxBytes;
+        const baseVal = (Number.isFinite(envOverride) && envOverride > 0)
+          ? envOverride
+          : (typeof fromConfig === 'number' && fromConfig > 0 ? fromConfig : 50 * 1024 * 1024);
+
+        setDefaultKbMaxBytes(baseVal);
+
+        let chosen = baseVal;
+        if (typeof window !== 'undefined') {
+          const stored = localStorage.getItem('oraicle-kb-max-bytes');
+          const parsedStored = stored ? Number(stored) : NaN;
+          if (Number.isFinite(parsedStored) && parsedStored > 0) {
+            chosen = parsedStored;
+          }
+        }
+
+        setKbMaxBytes(chosen);
+        setKbMaxMbInput(String(Math.max(1, Math.round(chosen / (1024 * 1024)))));
+      })
+      .catch(() => {
+        // keep fallback
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   /**
    * Load documents from API
@@ -268,6 +309,30 @@ export default function KnowledgeBaseDocuments({
     );
   }
 
+  // moved to top to preserve hook order
+
+  const applyKbMaxFromInput = () => {
+    const valueMb = Number(kbMaxMbInput);
+    if (!Number.isFinite(valueMb) || valueMb <= 0) return;
+    const bytes = Math.round(valueMb * 1024 * 1024);
+    setKbMaxBytes(bytes);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('oraicle-kb-max-bytes', String(bytes));
+    }
+  };
+
+  const resetKbMaxToDefault = () => {
+    setKbMaxBytes(defaultKbMaxBytes);
+    setKbMaxMbInput(String(Math.max(1, Math.round(defaultKbMaxBytes / (1024 * 1024)))));
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('oraicle-kb-max-bytes');
+    }
+  };
+
+  const storageUsedPercent = stats
+    ? Math.min((stats.totalSize / kbMaxBytes) * 100, 100)
+    : 0;
+
   return (
     <div className={`space-y-4 ${className}`}>
       {/* Header */}
@@ -421,6 +486,8 @@ export default function KnowledgeBaseDocuments({
                 type="checkbox"
                 checked={selectedDocuments.includes(document.id)}
                 onChange={() => toggleDocumentSelection(document.id)}
+                title={`Select document ${document.filename}`}
+                aria-label={`Select document ${document.filename}`}
                 className="mr-3 h-4 w-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded"
                 onClick={(e) => e.stopPropagation()}
               />
@@ -491,14 +558,40 @@ export default function KnowledgeBaseDocuments({
           <div className="flex items-center justify-between text-xs">
             <span className="text-gray-600 dark:text-gray-400">Storage Usage</span>
             <span className="text-gray-900 dark:text-white">
-              {formatFileSize(stats.totalSize)}
+              {formatFileSize(stats.totalSize)} / {formatFileSize(kbMaxBytes)}
             </span>
           </div>
-          <div className="mt-2 w-full bg-gray-200 dark:bg-gray-600 rounded-full h-2">
-            <div
-              className="bg-purple-500 h-2 rounded-full transition-all duration-300"
-              style={{ width: `${Math.min((stats.totalSize / (50 * 1024 * 1024)) * 100, 100)}%` }}
+          <div className="mt-2 w-full">
+            <progress
+              className="kb-storage-progress"
+              value={storageUsedPercent}
+              max={100}
+              aria-label="Storage usage"
             />
+          </div>
+          <div className="mt-3 flex items-center gap-2">
+            <label htmlFor="kb-max-mb" className="text-xs text-gray-600 dark:text-gray-400">Cap (MB)</label>
+            <input
+              id="kb-max-mb"
+              type="number"
+              min={1}
+              step={1}
+              value={kbMaxMbInput}
+              onChange={(e) => setKbMaxMbInput(e.target.value)}
+              className="w-20 px-2 py-1 text-xs border border-gray-200 dark:border-gray-600 rounded bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
+            />
+            <button
+              onClick={applyKbMaxFromInput}
+              className="px-2 py-1 text-xs font-medium bg-purple-600 hover:bg-purple-700 text-white rounded"
+            >
+              Save
+            </button>
+            <button
+              onClick={resetKbMaxToDefault}
+              className="px-2 py-1 text-xs font-medium bg-gray-100 hover:bg-gray-200 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 rounded"
+            >
+              Reset
+            </button>
           </div>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
             Local storage • GDPR compliant • Zero data retention

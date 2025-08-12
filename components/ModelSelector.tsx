@@ -452,9 +452,10 @@ interface ModelSelectorProps {
   selectedModel: string;
   onModelChange: (modelId: string) => void;
   selectedOracles?: string[]; // Add oracle selection for compatibility checking
+  toolSupportedOnly?: boolean; // When true, show only models that support tools/function calling
 }
 
-const ModelSelector: React.FC<ModelSelectorProps> = ({ selectedModel, onModelChange, selectedOracles = [] }) => {
+const ModelSelector: React.FC<ModelSelectorProps> = ({ selectedModel, onModelChange, selectedOracles = [], toolSupportedOnly = false }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [availableModels, setAvailableModels] = useState<ModelData[]>([]);
   const [modelCheckStatus, setModelCheckStatus] = useState<'idle' | 'checking' | 'done'>('idle');
@@ -542,6 +543,12 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ selectedModel, onModelCha
     fetchModels();
   }, []);
 
+  // Determine the set of models to display (optionally filter to tool-supported)
+  const displayModels = useMemo(() => {
+    if (!toolSupportedOnly) return availableModels;
+    return availableModels.filter(m => !MODELS_WITHOUT_TOOL_SUPPORT.includes(m.apiId));
+  }, [availableModels, toolSupportedOnly]);
+
   // Categorize models by tier
   const categorizedModels = useMemo(() => {
     const categories = {
@@ -550,7 +557,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ selectedModel, onModelCha
       economy: [] as ModelData[]
     };
 
-    availableModels.forEach(model => {
+    displayModels.forEach(model => {
       categories[model.tier as keyof typeof categories].push(model);
     });
 
@@ -561,7 +568,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ selectedModel, onModelCha
     });
 
     return categories;
-  }, [availableModels]);
+  }, [displayModels]);
 
   // Helper functions
   const formatPrice = (pricing: { input: number; output: number }) => {
@@ -621,7 +628,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ selectedModel, onModelCha
   };
 
   // Find selected model for display
-  const selectedModelData = availableModels.find(model => 
+  const selectedModelData = displayModels.find(model => 
     model.apiId === selectedModel || model.id === selectedModel
   );
 
@@ -769,9 +776,9 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({ selectedModel, onModelCha
                 );
               })}
               
-              <div className="p-3 bg-gray-50 dark:bg-gray-700 border-t border-gray-200 dark:border-gray-600">
+               <div className="p-3 bg-gray-50 dark:bg-gray-700 border-t border-gray-200 dark:border-gray-600">
                 <div className="text-xs text-gray-500 dark:text-gray-300 text-center">
-                  ✅ Synced with official Oraicle pricing • {availableModels.length}/24 models available
+                  ✅ Synced with official Oraicle pricing • {displayModels.length}/{availableModels.length} shown
                 </div>
               </div>
             </>

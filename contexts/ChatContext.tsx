@@ -371,7 +371,13 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
         // Add website restrictions for Platform AI Agents
         websiteRestrictions: options.websiteRestrictions || undefined,
         // Add location restrictions for Platform AI Agents
-        locationRestrictions: options.locationRestrictions || undefined
+        locationRestrictions: options.locationRestrictions || undefined,
+        // Add web oracle trigger keywords for Platform AI Agents
+        webTriggerKeywords: options.webTriggerKeywords || undefined,
+        // Add weather oracle trigger keywords for Platform AI Agents
+        weatherTriggerKeywords: options.weatherTriggerKeywords || undefined,
+        // Add Oraicle Search configuration for Platform AI Agents
+        oraicleSearchConfig: options.oraicleSearchConfig || undefined
       };
       
       const payloadSize = JSON.stringify(payload).length;
@@ -580,7 +586,12 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
               const finalMetadata = { 
                 ...msg.metadata, 
                 oracleEnrichment: (options.oracleServices || []).length > 0 || (responseData?.oracle_detection?.selectedOracles || []).length > 0 ? 'enriched' : 'none',
-                oracleServices: responseData?.oracle_detection?.selectedOracles || options.oracleServices || [],
+                // Prefer backend-selected oracles; fallback to explicitly used keys from oracleData
+                oracleServices: responseData?.oracle_detection?.selectedOracles && responseData.oracle_detection.selectedOracles.length > 0
+                  ? responseData.oracle_detection.selectedOracles
+                  : (options.oracleServices && options.oracleServices.length > 0
+                      ? options.oracleServices
+                      : (responseData?.oracleData ? Object.keys(responseData.oracleData) : [])),
                 fileTransparency: fileTransparency.length > 0 ? fileTransparency : undefined,
                 oracleData: responseData?.oracleData || undefined,
                 // Store real cost and token data
@@ -594,7 +605,9 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
                 // Add PDF parsing cost data
                 pdfParsing: responseData?.pdf_parsing || undefined,
                 visionUsage: responseData?.vision_usage || undefined,
-                totalSessionCost: responseData?.total_session_cost || cost
+                totalSessionCost: responseData?.total_session_cost || cost,
+                // Surface oracle billing when available
+                oracleBilling: responseData?.metadata?.oracleBilling || responseData?.oracle_billing || undefined
               };
               
               console.log('🔮 FINAL MESSAGE METADATA:', {

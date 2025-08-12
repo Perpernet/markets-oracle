@@ -1,4 +1,6 @@
 /** @type {import('tailwindcss').Config} */
+const plugin = require('tailwindcss/plugin');
+
 module.exports = {
   darkMode: 'class',
   content: [
@@ -102,5 +104,37 @@ module.exports = {
   },
   plugins: [
     require('@tailwindcss/typography'),
+    plugin(function({ addBase, theme }) {
+      addBase({
+        '.tw-progress': {
+          WebkitAppearance: 'none',
+          appearance: 'none',
+          border: 'none',
+          borderRadius: '9999px',
+          backgroundColor: theme('colors.gray.200'),
+          overflow: 'hidden',
+        },
+        '.tw-progress::-webkit-progress-bar': {
+          backgroundColor: theme('colors.gray.200'),
+          borderRadius: '9999px',
+        },
+        '.tw-progress::-webkit-progress-value': {
+          backgroundColor: theme('colors.blue.500'),
+          borderRadius: '9999px',
+          transition: 'width 150ms ease-in-out',
+        },
+        '.tw-progress::-moz-progress-bar': {
+          backgroundColor: theme('colors.blue.500'),
+          borderRadius: '9999px',
+          transition: 'width 150ms ease-in-out',
+        },
+        '.dark .tw-progress': {
+          backgroundColor: theme('colors.gray.700'),
+        },
+        '.dark .tw-progress::-webkit-progress-bar': {
+          backgroundColor: theme('colors.gray.700'),
+        },
+      });
+    }),
   ],
 } 

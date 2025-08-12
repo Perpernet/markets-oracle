@@ -3,6 +3,96 @@ import { getTokenLimitsForModel } from '../../../utils/modelTokenLimits';
 import { universalFileProcessor } from '../../../utils/universalFileProcessor';
 import { getTokenManager } from '../../../utils/tokenManager';
 import { detectAndSelectOracles } from '../../../utils/oracles';
+import { translateForOracleTriggering } from '../../../utils/translationService';
+
+// ===== Lightweight Session Memory (in-process) =====
+type OracleLink = { title: string; url: string; description?: string };
+type LastOracleSummary = {
+  type: 'web-oracle' | 'weather-oracle' | 'stock-oracle';
+  query: string;
+  timestamp: number;
+  lang?: string;
+  sites?: string[];
+  topLinks?: OracleLink[];
+  summaryText?: string;
+};
+
+type SessionState = {
+  createdAt: number;
+  updatedAt: number;
+  detectedLanguage?: string;
+  userPrefs?: any;
+  lastOracles?: LastOracleSummary[];
+  lastUploadedFiles?: any[];
+};
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __ORAICLE_SESSION_STORE__: Map<string, SessionState> | undefined;
+}
+
+const SESSION_TTL_MS = 60 * 60 * 1000; // 60 minutes
+const store: Map<string, SessionState> = global.__ORAICLE_SESSION_STORE__ || new Map();
+global.__ORAICLE_SESSION_STORE__ = store;
+
+function parseCookies(header: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!header) return out;
+  header.split(';').forEach((part) => {
+    const [k, ...rest] = part.trim().split('=');
+    if (!k) return;
+    out[k] = decodeURIComponent(rest.join('='));
+  });
+  return out;
+}
+
+function generateId(): string {
+  return 'sess_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+function getOrCreateSession(req: NextApiRequest, res: NextApiResponse): { id: string; state: SessionState } {
+  const cookies = parseCookies(req.headers.cookie);
+  let id = cookies['oraicle_session_id'];
+  if (!id) {
+    id = generateId();
+    res.setHeader('Set-Cookie', `oraicle_session_id=${encodeURIComponent(id)}; Path=/; HttpOnly; SameSite=Lax`);
+  }
+  let state = store.get(id);
+  if (!state || Date.now() - state.updatedAt > SESSION_TTL_MS) {
+    state = { createdAt: Date.now(), updatedAt: Date.now(), lastOracles: [] };
+    store.set(id, state);
+  }
+  return { id, state };
+}
+
+function buildOracleSummaryText(last: LastOracleSummary): string {
+  if (last.type === 'web-oracle' && last.topLinks && last.topLinks.length > 0) {
+    const lines = last.topLinks.slice(0, 5).map((l, i) => `${i + 1}. ${l.title}\n   ${l.description ? String(l.description).slice(0, 180) + '…' : ''}\n   Source: ${l.url}`);
+    return `\nLast web search (lang: ${last.lang || 'n/a'}, sites: ${(last.sites || []).join(', ') || 'any'}) for: "${last.query}"\n${lines.join('\n')}`;
+  }
+  return '';
+}
+
+function buildSessionMemoryBlock(state: SessionState): string {
+  const parts: string[] = [];
+  if (state.detectedLanguage) parts.push(`Detected language: ${state.detectedLanguage}`);
+  if (state.userPrefs) {
+    try {
+      const { detectionConfigs, restrictedSiteLanguage } = state.userPrefs;
+      parts.push(`User prefs: detection=${JSON.stringify(detectionConfigs || {})}, siteLang=${JSON.stringify(restrictedSiteLanguage || {})}`);
+    } catch {}
+  }
+  const recent = (state.lastOracles || []).filter(o => Date.now() - o.timestamp < SESSION_TTL_MS);
+  if (recent.length > 0) {
+    parts.push('Recent oracle summaries:');
+    recent.forEach(o => {
+      const text = o.summaryText || buildOracleSummaryText(o);
+      if (text.trim()) parts.push(text);
+    });
+  }
+  if (parts.length === 0) return '';
+  return `\n\n🧠 SESSION MEMORY (sticky, recent)\n${parts.join('\n')}`;
+}
 
 // Global error handler for unhandled promise rejections
 process.on('unhandledRejection', (reason, promise) => {
@@ -28,7 +118,8 @@ export const config = {
 // 💰 REAL IO.NET MODEL PRICING (per 1K tokens)
 const MODEL_PRICING: { [key: string]: { input: number; output: number } } = {
   // Vision Models (Premium Pricing)
-  'meta-llama/Llama-3.2-90B-Vision-Instruct': { input: 0.00028, output: 0.00032 },
+  // Updated: switch to Qwen Vision as primary
+  'Qwen/Qwen2.5-VL-32B-Instruct': { input: 0.0009, output: 0.0009 },
   
   // Llama Models
   'meta-llama/Llama-3.3-70B-Instruct': { input: 0.0005, output: 0.0005 },
@@ -136,7 +227,7 @@ function mapModelToEndpoint(model: string): string {
     'llama-3-70b': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8', // Correct: Oraicle API supports this
     'llama-3.3': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8', // Correct: Oraicle API supports this
     'llama': 'meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8', // Correct: Oraicle API supports this
-    'llama-vision': 'meta-llama/Llama-3.2-90B-Vision-Instruct',
+  'llama-vision': 'Qwen/Qwen2.5-VL-32B-Instruct',
     
     // DeepSeek Models (CORRECTED)
     'deepseek-r1': 'meta-llama/Llama-3.3-70B-Instruct', // Correct: Oraicle API supports this
@@ -270,6 +361,53 @@ function cleanModelResponse(content: string, modelId: string): string {
     return "I've extracted the text from your document. Here's the content:\n\n" + content.replace(/^"|"$/g, '');
   }
 
+  return cleanedContent;
+}
+
+// Streaming-safe cleaner: do NOT inject any fallback text for short chunks.
+// This avoids repeating placeholder sentences while tokens stream in.
+function cleanModelStreamChunk(content: string, modelId: string): string {
+  let cleanedContent = content;
+
+  const analysisPatterns = [
+    /Analysis\s*\n.*?(?=\n\n|$)/gs,
+    /Steps:\s*\n.*?(?=\n\n|$)/gs,
+    /What we should do:\s*\n.*?(?=\n\n|$)/gs,
+    /Plan:\s*\n.*?(?=\n\n|$)/gs,
+    /Important:\s*\n.*?(?=\n\n|$)/gs,
+    /Let's break down.*?(?=\n\n|$)/gs,
+    /Let's write.*?(?=\n\n|$)/gs,
+    /However, note.*?(?=\n\n|$)/gs,
+    /But note:.*?(?=\n\n|$)/gs,
+    /We are given.*?(?=\n\n|$)/gs,
+    /The user said.*?(?=\n\n|$)/gs,
+    /We are to extract.*?(?=\n\n|$)/gs,
+    /The content is:.*?(?=\n\n|$)/gs,
+    /We should present.*?(?=\n\n|$)/gs,
+    /The input has:.*?(?=\n\n|$)/gs,
+    /Then:.*?(?=\n\n|$)/gs,
+    /We are to extract.*?(?=\n\n|$)/gs,
+    /This is an error.*?(?=\n\n|$)/gs,
+    /We are not required.*?(?=\n\n|$)/gs,
+    /We will output.*?(?=\n\n|$)/gs,
+    /But note: the document.*?(?=\n\n|$)/gs,
+    /Let's write the extracted.*?(?=\n\n|$)/gs
+  ];
+
+  analysisPatterns.forEach(pattern => {
+    cleanedContent = cleanedContent.replace(pattern, '');
+  });
+
+  cleanedContent = cleanedContent
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/\n\s*\n\s*\n/g, '\n\n')
+    .trim();
+
+  if (cleanedContent.startsWith('"') && cleanedContent.endsWith('"')) {
+    cleanedContent = cleanedContent.slice(1, -1);
+  }
+
+  // IMPORTANT: No short-text fallback here (streaming chunk).
   return cleanedContent;
 }
 
@@ -473,9 +611,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   let pdfParsingCost = 0;
   let actualTotalTokens = 0;
   let modelEndpoint = 'unknown';
+  let requestSizeBytes = 0;
+  let responseSizeBytes = 0;
 
   try {
-    const { messages, files, model, temperature, systemPrompt: userSystemPrompt, oracleServices, serviceMode, websiteRestrictions } = req.body;
+    const { id: sessionId, state: sessionState } = getOrCreateSession(req, res);
+    const { messages, files, model, temperature, systemPrompt: userSystemPrompt, oracleServices, serviceMode, websiteRestrictions, oraicleSearchConfig, weatherTriggerKeywords } = req.body;
+    const usingPdfParser = Array.isArray(oracleServices) && oracleServices.includes('pdf-parser');
     
     console.log(`🚀 Chat completion request received`);
     console.log(`📝 Messages: ${messages?.length || 0}`);
@@ -485,6 +627,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     console.log(`🔮 Oracle Services: ${oracleServices?.length || 0} services`);
     console.log(`🎯 Service Mode: ${serviceMode || 'models-only'}`);
     console.log(`🌐 Website Restrictions: ${websiteRestrictions?.length || 0} sites`);
+    console.log(`🔧 Oraicle Search Config: ${oraicleSearchConfig ? 'Provided' : 'Not provided'}`);
+    if (oraicleSearchConfig) {
+                      console.log(`🔧 Oraicle Search Config details:`, {
+                  hasSearchSettings: !!oraicleSearchConfig.count || oraicleSearchConfig.safesearch
+                });
+    }
+    console.log(`🌤️ Weather Trigger Keywords: ${weatherTriggerKeywords ? 'Provided' : 'Not provided'}`);
+    if (weatherTriggerKeywords) {
+      console.log(`🌤️ Weather Trigger Keywords details:`, {
+        hasKeywords: !!weatherTriggerKeywords.length,
+        keywordsCount: weatherTriggerKeywords.length || 0
+      });
+    }
 
     if (!messages || !Array.isArray(messages)) {
       return res.status(400).json({ error: 'Messages array is required' });
@@ -496,13 +651,22 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const apiMessages = [...messages];
 
     if (files && Array.isArray(files) && files.length > 0) {
+      try {
+        sessionState.lastUploadedFiles = files;
+        sessionState.updatedAt = Date.now();
+        store.set(sessionId, sessionState);
+      } catch {}
       console.log(`📁 Processing ${files.length} uploaded files with Universal File Processor...`);
       
       // 🧮 FILE PROCESSING TOKEN TRACKING
       
       try {
         // Convert files to File objects for universal processor
-        const fileObjects = files.map(file => {
+        // If dedicated PDF parser is enabled, skip PDFs here to avoid duplication/overload
+        const filteredForUniversal = usingPdfParser
+          ? files.filter((f: any) => !String(f.name || '').toLowerCase().endsWith('.pdf'))
+          : files;
+        const fileObjects = filteredForUniversal.map(file => {
           const buffer = Buffer.from(file.data, 'base64');
           return {
             name: file.name,
@@ -541,27 +705,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         }
         
         // Calculate vision model cost using correct pricing
-        const visionModelPricing = getModelPricing('meta-llama/Llama-3.2-90B-Vision-Instruct');
+        const visionModelPricing = getModelPricing('Qwen/Qwen2.5-VL-32B-Instruct');
         const visionModelCost = (visionModelTokens / 1000 * visionModelPricing.input);
         
-        // 🚨 FIX DOUBLE CHARGING: Don't charge for vision model if PDF parsing is used
-        // PDF parsing service ($0.001) already includes vision model costs
-        if (pdfParsingCost > 0) {
-          console.log(`🚨 PDF Parsing detected - excluding vision model cost to prevent double charging`);
-          console.log(`💰 PDF Parsing includes vision model costs - only charging $${pdfParsingCost.toFixed(3)}`);
-          fileProcessingCost = 0; // Don't charge for vision model separately
-        } else {
-          fileProcessingCost = visionModelCost; // Only charge vision model if no PDF parsing
-        }
+        // New policy: Charge vision cost only when actually used; PDF base is separate and always applied by oracle.
+        const visionUsed = processedFiles.some(f => f?.metadata?.ocrUsed) || (visionModelTokens > 0 && files?.some((fl: any) => (fl?.type || '').startsWith('image/')));
+        fileProcessingCost = visionUsed ? visionModelCost : 0;
         
         console.log(`🧮 VISION MODEL TOKEN SUMMARY:`);
         console.log(`   📝 Vision model tokens: ${visionModelTokens.toLocaleString()}`);
-        if (pdfParsingCost > 0) {
-          console.log(`   💰 Vision model cost: $0.000000 (included in PDF parsing)`);
-          console.log(`   💰 PDF Parsing includes vision model costs: $${pdfParsingCost.toFixed(3)}`);
-        } else {
-          console.log(`   💰 Vision model cost: $${visionModelCost.toFixed(6)}`);
-        }
+        console.log(`   💰 Vision model cost: $${(fileProcessingCost || 0).toFixed(6)}`);
         console.log(`   💰 Vision model pricing: $${visionModelPricing.input}/1K input, $${visionModelPricing.output}/1K output`);
         
         // Use advanced AI architect approach for each file
@@ -574,6 +727,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           console.log(`🏗️ Advanced AI Architect Processing: ${processedFile.name}`);
           
           if (processedFile.type === 'pdf') {
+            if (usingPdfParser) {
+              // Dedicated PDF parser selected: rely on oracle output for grounding, skip universal PDF text injection
+              console.log(`⚖️ Skipping universal PDF injection for ${processedFile.name} (using pdf-parser oracle)`);
+              continue;
+            }
             // 🌍 UNIVERSAL PDF PROCESSING - World-Class Solution
             console.log(`🌍 UNIVERSAL PDF PROCESSING: ${processedFile.name}`);
             
@@ -927,6 +1085,16 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
     // Use the system prompt as provided by the user
     let finalSystemPrompt = systemPrompt;
 
+    // Extraction addendum: only when pdf-parser or vision is active
+    const hasExtractionOracle = Array.isArray(oracleServices) && (
+      oracleServices.includes('pdf-parser') || oracleServices.includes('vision') || oracleServices.includes('image-analyzer')
+    );
+    if (hasExtractionOracle && finalSystemPrompt) {
+      const extractionAddendum = `\n\nEXTRACTION MODE (active only because document/image parsing is enabled):\n- If structured data (tables) is available from parsing, present key results in clean, compact tables (e.g., Product | Quantity | Unit Price | Total).\n- Use only parsed values; do not guess or invent numbers.\n- Keep tables concise and export-friendly. Place any notes or summaries after the table.\n- If totals are provided by the parser, show them clearly below the table.`;
+      finalSystemPrompt += extractionAddendum;
+      console.log('🧩 Extraction addendum appended to system prompt');
+    }
+
     // 🚀 RAG INTEGRATION: ENABLED for Platform AI Agents
     let ragContext = '';
     let ragMetadata: { 
@@ -1064,10 +1232,17 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
       console.log('🌍 Language consistency: Removed hardcoded language restrictions from system prompt');
     }
 
-    // Combine system prompt with RAG context
+    // Combine system prompt with RAG context and session memory
     if (ragContext) {
       finalSystemPrompt = `${finalSystemPrompt}\n\n${ragContext}`;
       console.log('🧠 Document RAG: System prompt enhanced with knowledge base context');
+    }
+
+    // Attach session memory block
+    const memoryBlock = buildSessionMemoryBlock(sessionState);
+    if (memoryBlock) {
+      finalSystemPrompt = `${finalSystemPrompt}\n${memoryBlock}`;
+      console.log('🧠 Session memory appended to system prompt');
     }
 
     // Prepare the API request payload with system prompt
@@ -1095,6 +1270,8 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
     
     // 🧮 PRE-REQUEST TOKEN ESTIMATION
     const estimatedInputTokens = Math.ceil(JSON.stringify(payload.messages).length / 4);
+    // Track approximate request payload size for hosting cost estimation
+    try { requestSizeBytes = Buffer.from(JSON.stringify(payload)).length; } catch {}
     
     // Get correct pricing for the model
     const modelPricing = getModelPricing(modelEndpoint);
@@ -1109,6 +1286,8 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
     // 🔮 AUTOMATIC ORACLE DETECTION AND INTEGRATION (Platform AI Agents Only)
     let oracleData: { [key: string]: any } = {};
     let finalOracleServices = oracleServices || [];
+    let oracleBillingTotal = 0;
+    const oracleBillingDetails: Record<string, number> = {};
     
     // Check if user manually selected oracle services
     const hasManualOracleSelection = oracleServices && oracleServices.length > 0;
@@ -1132,7 +1311,16 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
       
       console.log('🔍 Platform AI Agents mode detected - performing automatic oracle detection...');
       
-      const autoDetection = detectAndSelectOracles(lastUserMessage);
+      const autoDetection = await detectAndSelectOracles(
+        lastUserMessage,
+        undefined,
+        true,
+        req.body.webTriggerKeywords,
+        req.body.weatherTriggerKeywords,
+        req.body.translatedWebKeywords,
+        req.body.translatedWeatherKeywords,
+        req.body.detectionConfigs
+      );
       
       autoDetectionResult = {
         wasAutomatic: true,
@@ -1155,7 +1343,42 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
         finalOracleServices = autoDetection.selectedOracles;
         console.log('✅ Using automatically detected oracles:', finalOracleServices);
       } else {
-        console.log('ℹ️ No oracles automatically selected - proceeding without oracle data');
+        console.log('ℹ️ No oracles automatically selected - considering topic-continuity rules');
+        // Topic continuity auto-trigger: if user asks about events and site restrictions exist,
+        // re-enable web search even if keyword detection failed
+        try {
+          const followUpRaw = (lastUserMessage || '').toLowerCase();
+          // Translate follow-up to English for universal matching
+          let followUp = followUpRaw;
+          try {
+            const t = await translateForOracleTriggering(followUpRaw);
+            followUp = (t?.translatedText || followUpRaw).toLowerCase();
+          } catch {}
+          const continuityTriggers: string[] = (req.body.webContinuityTriggers && Array.isArray(req.body.webContinuityTriggers))
+            ? req.body.webContinuityTriggers
+            : ['event', 'festival', 'concert', 'program', 'schedule', 'today', 'tonight', 'this week', 'weekend'];
+          const hasContinuityCue = continuityTriggers.some((w) => followUp.includes(w));
+          const hasSiteRestrictions = Array.isArray(websiteRestrictions) && websiteRestrictions.length > 0;
+          const recentWebMemory = (sessionState.lastOracles || []).some(o => o.type === 'web-oracle' && Date.now() - o.timestamp < SESSION_TTL_MS);
+          // Also allow native-language continuity via user-provided translated continuity sets
+          let nativeCue = false;
+          try {
+            const translated = req.body.translatedWebContinuity;
+            if (translated && translated.translations) {
+              const nativeLang = (sessionState.detectedLanguage) || undefined;
+              const langSet = translated.translations[nativeLang as string];
+              const keywords: string[] = (langSet?.keywords) || [];
+              nativeCue = keywords.some((kw) => followUpRaw.includes(String(kw).toLowerCase()));
+            }
+          } catch {}
+          if ((hasContinuityCue || nativeCue) && (hasSiteRestrictions || recentWebMemory)) {
+            finalOracleServices = Array.from(new Set([...(finalOracleServices || []), 'web-oracle']));
+            console.log('🔁 Topic continuity: re-triggering web-oracle due to follow-up cue and existing site restrictions/recent web memory');
+            autoDetectionResult.reason = 'Topic continuity auto-trigger';
+          }
+        } catch (e) {
+          console.warn('⚠️ Topic-continuity check failed:', e);
+        }
       }
     } else if (hasManualOracleSelection) {
       console.log('🔮 Manual oracle selection detected:', oracleServices);
@@ -1179,14 +1402,13 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
           
           try {
             // Use the global oracleData object (already initialized)
-            // Call enabled oracles and collect data
-            for (const oracle of finalOracleServices) {
-          console.log(`🔮 Calling ${oracle}...`);
-          
-          let oracleResponse;
-          const baseUrl = process.env.NEXTAUTH_URL || `http://${req.headers.host}` || 'http://localhost:3000';
-          
-          switch (oracle) {
+            // Call enabled oracles in parallel for speed
+            const baseUrl = process.env.NEXTAUTH_URL || `http://${req.headers.host}` || 'http://localhost:3000';
+            const tasks = finalOracleServices.map(async (oracle: string) => {
+              console.log(`🔮 Calling ${oracle}...`);
+              
+              let oracleResponse;
+              switch (oracle) {
             case 'weather-oracle':
               // Build query with location restrictions if provided
               let weatherQuery = lastUserMessage;
@@ -1236,7 +1458,15 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
               oracleResponse = await fetch(`${baseUrl}/api/oracles/web-search`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ query: webQuery })
+                body: JSON.stringify({ 
+                  query: webQuery,
+                  oraicleSearchConfig: {
+                    ...(req.body.oraicleSearchConfig || {}),
+                    // If restricted-site language mode asks for explicit or auto, pass hint
+                    restrictedSiteLanguage: req.body.restrictedSiteLanguage || undefined
+                  },
+                  restrictedSites: websiteRestrictions || []
+                })
               });
               break;
               
@@ -1247,18 +1477,38 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
                 body: JSON.stringify({ query: lastUserMessage })
               });
               break;
+            case 'pdf-parser':
+              // Pass through uploaded files if available, else re-use last uploaded from session memory
+              const rawIncoming = (files || []) as any[];
+              let pdfFiles = rawIncoming.filter((f: any) => String(f.name || '').toLowerCase().endsWith('.pdf'));
+              if ((!pdfFiles || pdfFiles.length === 0) && Array.isArray(sessionState.lastUploadedFiles)) {
+                pdfFiles = (sessionState.lastUploadedFiles || []).filter((f: any) => String(f.name || '').toLowerCase().endsWith('.pdf'));
+                if (pdfFiles.length > 0) {
+                  console.log(`📎 Using ${pdfFiles.length} previously uploaded PDF file(s) from session memory`);
+                }
+              }
+              oracleResponse = await fetch(`${baseUrl}/api/oracles/pdf-parser`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ 
+                  files: pdfFiles,
+                  ocr_enabled: typeof (req.body as any).ocr_enabled === 'boolean' ? (req.body as any).ocr_enabled : true,
+                  ocr_lang: (typeof (req.body as any).ocr_lang === 'string' && (req.body as any).ocr_lang.trim()) ? (req.body as any).ocr_lang.trim() : (process.env.PDF_OCR_LANG || 'eng')
+                })
+              });
+              break;
               
             default:
               console.log(`🔮 Oracle ${oracle} not implemented yet`);
-              continue;
+              return;
           }
           
-          if (oracleResponse && oracleResponse.ok) {
+             if (oracleResponse && oracleResponse.ok) {
             const data = await oracleResponse.json();
             
             // ✅ TESTING PLATFORM: Pass oracle data through with testing info
             oracleData[oracle] = data;
-          console.log(`✅ ${oracle} response received:`, Object.keys(data));
+                console.log(`✅ ${oracle} response received:`, Object.keys(data));
           
           // Log oracle response info if available
           if (data.testing_info) {
@@ -1287,7 +1537,46 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
                 console.log('🌐 Web Oracle Raw Response:', JSON.stringify(data, null, 2));
               }
             }
-            
+
+            // Accumulate billing if provided
+            try {
+              const possibleBilling = data?.billing || data?.data?.billing;
+              const costUsd = Number(possibleBilling?.cost_usd || 0);
+              if (!Number.isNaN(costUsd) && costUsd > 0) {
+                oracleBillingTotal += costUsd;
+                oracleBillingDetails[oracle] = (oracleBillingDetails[oracle] || 0) + costUsd;
+              }
+            } catch {}
+
+            // Update session memory with concise summaries (per-oracle)
+            try {
+              if (!sessionState.lastOracles) sessionState.lastOracles = [];
+              if (oracle === 'web-oracle') {
+                const webData = (oracleData['web-oracle'] as any)?.data || data?.data;
+                const braveResults = webData?.web?.results || webData?.results || [];
+                const links: any[] = Array.isArray(braveResults) ? braveResults.slice(0, 5).map((r: any) => ({
+                  title: r.title || r.name || 'Result',
+                  url: r.url || r.link || r.profile?.url || '',
+                  description: r.description || r.snippet || r.text || ''
+                })) : [];
+                const usedQuery = (webData?.query?.original) || lastUserMessage;
+                sessionState.lastOracles.unshift({
+                  type: 'web-oracle',
+                  query: usedQuery,
+                  timestamp: Date.now(),
+                  lang: (req.body.restrictedSiteLanguage?.explicit) || (oraicleSearchConfig?.search_lang) || undefined,
+                  sites: websiteRestrictions || [],
+                  topLinks: links,
+                  summaryText: undefined
+                });
+                sessionState.lastOracles = sessionState.lastOracles.slice(0, 3);
+              }
+              sessionState.updatedAt = Date.now();
+              store.set(sessionId, sessionState);
+            } catch (memErr) {
+              console.warn('⚠️ Failed to update session memory:', memErr);
+            }
+
             // Debug: Log response structure for weather-oracle (SHORTENED)
             if (oracle === 'weather-oracle') {
               console.log('🌤️ Weather Oracle: ✅ Data received');
@@ -1302,7 +1591,8 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
             const errorText = await oracleResponse?.text();
             console.log(`❌ ${oracle} failed:`, oracleResponse?.status, errorText);
           }
-        }
+        });
+        await Promise.allSettled(tasks);
         
         // Add oracle data to system prompt if any oracles responded
         if (Object.keys(oracleData).length > 0) {
@@ -1330,11 +1620,48 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
             }
           }
           
-          // Add web search results if available
-          if (oracleData['web-oracle']?.data?.results && oracleData['web-oracle'].data.results.length > 0) {
+          // Add web search results if available (Brave returns results under data.web.results)
+          const webData = oracleData['web-oracle']?.data;
+          const braveResults = webData?.web?.results || webData?.results || [];
+          // Add PDF parsed summaries if available
+          const pdfData = oracleData['pdf-parser']?.data?.results || [];
+          if (Array.isArray(pdfData) && pdfData.length > 0) {
+            oracleContext += `\n📄 PDF PARSE RESULTS (Ground Truth Excerpts):\n`;
+            const toMarkdownTable = (rows: any[][], maxRows = 10) => {
+              try {
+                if (!Array.isArray(rows) || rows.length === 0) return '';
+                const header = (rows[0] || []).map((h: any) => String(h) || '').join(' | ');
+                const sep = (rows[0] || []).map(() => '---').join(' | ');
+                const body = rows.slice(1, Math.min(rows.length, maxRows)).map(r => (r || []).map((c: any) => String(c) || '').join(' | ')).join('\n');
+                return `| ${header} |\n| ${sep} |\n${body.split('\n').map(line => line ? `| ${line} |` : '').join('\n')}`;
+              } catch { return ''; }
+            };
+            pdfData.slice(0, 2).forEach((f: any, index: number) => {
+              const contentPreview = String(f.content || '').slice(0, 3000);
+              const pages = Number(f?.metadata?.pages) || undefined;
+              const conf = typeof f?.metadata?.confidence === 'number' ? ` • confidence ${(f.metadata.confidence * 100).toFixed(0)}%` : '';
+              oracleContext += `\n${index + 1}. ${f.name}${pages ? ` • ${pages} page(s)` : ''}${conf}\n`;
+              if (contentPreview) {
+                // Guardrails to force grounded answers. The model MUST use only this content for answers.
+                oracleContext += `CONTENT PREVIEW (first 3000 chars; authoritative):\n"""\n${contentPreview}\n"""\n`;
+              }
+              try {
+                const firstTable = Array.isArray(f.tables) && f.tables.length > 0 ? f.tables[0] : null;
+                const md = firstTable ? toMarkdownTable(firstTable, 10) : '';
+                if (md) {
+                  oracleContext += `TABLE PREVIEW (first table, first 10 rows):\n${md}\n`;
+                }
+              } catch {}
+            });
+            oracleContext += `\nSTRICT ANSWERING RULES (for the model):\n- Answer ONLY using the document excerpts and tables above.\n- If the answer requires data beyond the excerpts, ask which section/table to open next.\n- Do NOT invent content or cite external sources.\n`;
+          }
+          if (Array.isArray(braveResults) && braveResults.length > 0) {
             oracleContext += `\n🌐 WEB SEARCH RESULTS:\n`;
-            oracleData['web-oracle'].data.results.slice(0, 3).forEach((result: any, index: number) => {
-              oracleContext += `${index + 1}. ${result.title}\n   ${result.description?.substring(0, 150)}...\n   Source: ${result.url}\n\n`;
+            braveResults.slice(0, 5).forEach((result: any, index: number) => {
+              const title = result.title || result.name || 'Result';
+              const desc = result.description || result.snippet || result.text || '';
+              const url = result.url || result.link || result.profile?.url || '';
+              oracleContext += `${index + 1}. ${title}\n   ${String(desc).substring(0, 200)}...\n   Source: ${url}\n\n`;
             });
           }
           
@@ -1361,11 +1688,20 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
     }
 
     // Make the API request
+    const ORAICLE_API_KEY = process.env.ORAICLE_API_KEY || process.env.IO_NET_API_TOKEN || process.env.NEXT_PUBLIC_ORAICLE_API_KEY;
+    if (!ORAICLE_API_KEY) {
+      console.error('❌ Missing Oraicle API key. Set ORAICLE_API_KEY (or IO_NET_API_TOKEN) in .env.local');
+      return res.status(500).json({
+        error: 'Internal server error',
+        details: 'ORAICLE_API_KEY (or IO_NET_API_TOKEN) not configured',
+        timestamp: new Date().toISOString()
+      });
+    }
     const response = await fetch('https://api.oraicle.me/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': 'Bearer oai-live-764856fe74a2f7d27500886e37d59c5dfe173afc1621ff8df605404a80b5935c3bbc5e1a8a1728af3b0e6bea2297b3319cb2df6bd838f16c37792c0714e423ef'
+        'Authorization': `Bearer ${ORAICLE_API_KEY}`
       },
       body: JSON.stringify(payload)
     });
@@ -1474,8 +1810,8 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
                 if (content) {
                   console.log('📝 Streaming content:', content);
                   
-                  // 🧹 Clean model response (remove thinking chains for DeepSeek-R1)
-                  let cleanedContent = cleanModelResponse(content, modelEndpoint);
+                  // 🧹 Clean streaming chunk without injecting fallbacks
+                  let cleanedContent = cleanModelStreamChunk(content, modelEndpoint);
                   
                   // 🎯 Enhanced streaming response formatting
                   let enhancedContent = cleanedContent;
@@ -1565,10 +1901,11 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
       }
 
     } else {
-      // Non-streaming response for small files
+      // Non-streaming response for small file
       console.log(`📄 Processing non-streaming response for small file`);
       
       const responseText = await response.text();
+      try { responseSizeBytes = Buffer.from(responseText).length; } catch {}
       console.log(`📄 Response length: ${responseText.length} characters`);
       
       try {
@@ -1719,6 +2056,56 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
           recommendations: updatedStats.recommendations
         });
         
+        // 🧮 KB (RAG) BILLING ESTIMATE (per-million tokens)
+        let kbBilling: any = undefined;
+        try {
+          const testingMode = String(process.env.PLATFORM_AGENTS_TESTING_MODE || '').toLowerCase() === 'true';
+          const kbPricePerMillion = Number(process.env.KB_PRICE_PER_MILLION_USD || 0);
+          const ragTokens = ragContext ? Math.ceil(ragContext.length / 4) : 0;
+          const kbCost = testingMode ? 0 : (kbPricePerMillion > 0 ? (ragTokens / 1_000_000) * kbPricePerMillion : 0);
+          kbBilling = {
+            testing_mode: testingMode,
+            tokens: ragTokens,
+            unit_price_per_million_usd: kbPricePerMillion || null,
+            total_cost_usd: Number(kbCost.toFixed(6)),
+            processing_time_ms: ragMetadata?.processingTime || 0,
+            pricing_source: 'https://oraicle.me/pricing'
+          };
+        } catch {}
+
+        // 🧮 HOSTING COST ESTIMATE (Vercel overage rates, Pro plan)
+        let hostingCost: any = undefined;
+        try {
+          const testingMode = String(process.env.PLATFORM_AGENTS_TESTING_MODE || '').toLowerCase() === 'true';
+          const memMb = Number(process.env.HOSTING_MEM_MB || 128);
+          const isEdge = String(process.env.HOSTING_IS_EDGE || '').toLowerCase() === 'true';
+          const durationMs = Date.now() - startTime;
+          const memGb = memMb / 1024;
+          const gbHours = (memGb * durationMs) / 3_600_000;
+          const computeCost = testingMode ? 0 : gbHours * 0.18; // $0.18 per GB-hour
+          const invocationsCost = testingMode ? 0 : 0.0000006; // $0.60 per 1M
+          const edgeReqCost = testingMode ? 0 : (isEdge ? 0.000002 : 0); // $2 per 1M
+          const bandwidthGb = (requestSizeBytes + responseSizeBytes) / (1024 * 1024 * 1024);
+          const bandwidthCost = testingMode ? 0 : bandwidthGb * 0.15; // $0.15 per GB
+          const totalHosting = computeCost + invocationsCost + edgeReqCost + bandwidthCost;
+          hostingCost = {
+            testing_mode: testingMode,
+            plan: 'vercel-pro',
+            memory_mb: memMb,
+            duration_ms: durationMs,
+            compute_gb_hours: Number(gbHours.toFixed(8)),
+            compute_cost_usd: Number(computeCost.toFixed(6)),
+            invocations: 1,
+            invocations_cost_usd: Number(invocationsCost.toFixed(6)),
+            edge_requests: isEdge ? 1 : 0,
+            edge_requests_cost_usd: Number(edgeReqCost.toFixed(6)),
+            bandwidth_gb: Number(bandwidthGb.toFixed(6)),
+            bandwidth_cost_usd: Number(bandwidthCost.toFixed(6)),
+            total_hosting_cost_usd: Number(totalHosting.toFixed(6)),
+            note: testingMode ? 'Testing epoch: hosting costs not charged' : undefined
+          };
+        } catch {}
+
         // 🧮 FINAL COMPREHENSIVE TOKEN SUMMARY (Success Case)
         console.log(`🧮 =================== FINAL TOKEN SUMMARY ===================`);
         console.log(`   🤖 Main Model: ${modelEndpoint || 'unknown'}`);
@@ -1761,12 +2148,12 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
           vision_usage: {
             tokens: fileProcessingTokens,
             cost: fileProcessingCost,
-            model: 'meta-llama/Llama-3.2-90B-Vision-Instruct',
-            included_in_pdf_parsing: pdfParsingCost > 0
+            model: 'Qwen/Qwen2.5-VL-32B-Instruct',
+            included_in_pdf_parsing: false
           },
           pdf_parsing: {
             cost: pdfParsingCost,
-            description: 'PDF parsing service ($0.001 per parse)'
+            description: 'PDF parsing service ($0.0015 per page)'
           },
           token_manager: {
             total_tokens: updatedStats.totalTokens,
@@ -1801,6 +2188,14 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
             oracleServices: finalOracleServices,
             oracleEnrichment: Object.keys(oracleData).length > 0 ? 'enriched' : 'none',
             oracleData: Object.keys(oracleData).length > 0 ? oracleData : undefined,
+            oracleBilling: {
+              total_usd: oracleBillingTotal,
+              by_service: oracleBillingDetails
+            },
+            // Knowledge Base (RAG) billing (estimate; testing epoch gates cost to $0)
+            kbBilling,
+            // Hosting cost estimate (Vercel overage rates; testing epoch gates to $0)
+            hostingCost,
             oracle_detection: autoDetectionResult,
             rag_integration: ragMetadata ? {
               used: true,

@@ -1,6 +1,7 @@
 import React from 'react';
 import Head from 'next/head';
-import ChatInterface from '../components/ChatInterface';
+import dynamic from 'next/dynamic';
+const ChatInterface = dynamic(() => import('../components/ChatInterface'), { ssr: false });
 import { ChatProvider } from '../contexts/ChatContext';
 import { AuthProvider } from '../contexts/AuthContext';
 import { BalanceProvider } from '../contexts/BalanceContext';

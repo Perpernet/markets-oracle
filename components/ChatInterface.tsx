@@ -83,6 +83,9 @@ import KnowledgeBaseUpload from './KnowledgeBaseUpload';
 import KnowledgeBaseDocuments from './KnowledgeBaseDocuments';
 import WebsiteRestrictionSelector from './WebsiteRestrictionSelector';
 import LocationRestrictionSelector from './LocationRestrictionSelector';
+import WebOracleTriggerSelector from './WebOracleTriggerSelector';
+import OraicleSearchConfigSelector from './OraicleSearchConfigSelector';
+import WeatherTriggerSelector from './WeatherTriggerSelector';
 
 // Custom Dark Mode SVG Icon
 const DarkModeIcon: React.FC<{ className?: string }> = ({ className = "w-4 h-4" }) => (
@@ -606,6 +609,26 @@ const ChatInterface: React.FC = () => {
   
   // Location restriction state for Platform AI Agents
   const [selectedLocations, setSelectedLocations] = useState<string[]>([]);
+  const [webTriggerKeywords, setWebTriggerKeywords] = useState<string[]>([]);
+  const [weatherTriggerKeywords, setWeatherTriggerKeywords] = useState<string[]>([]);
+  const [translatedWebKeywords, setTranslatedWebKeywords] = useState<any>(null);
+  const [translatedWeatherKeywords, setTranslatedWeatherKeywords] = useState<any>(null);
+  type DetectionConfig = { matchType: 'substring' | 'word' | 'regex'; minMatches: number };
+  const [webDetectionConfig, setWebDetectionConfig] = useState<DetectionConfig>({ matchType: 'word', minMatches: 1 });
+  const [weatherDetectionConfig, setWeatherDetectionConfig] = useState<DetectionConfig>({ matchType: 'word', minMatches: 1 });
+  const [siteLanguageMode, setSiteLanguageMode] = useState<'global' | 'auto' | 'explicit'>('global');
+  const [siteLanguageOverride, setSiteLanguageOverride] = useState<string>('');
+  interface OraicleSearchConfig { count: number; offset: number; safesearch: 'off' | 'moderate' | 'strict'; search_lang: string; country: string; result_filter: 'web' | 'news' | 'discussions' | 'all'; text_decorations: boolean; spellcheck: boolean; freshness?: string }
+  const [oraicleSearchConfig, setOraicleSearchConfig] = useState<OraicleSearchConfig>({
+    count: 10,
+    offset: 0,
+    safesearch: 'moderate',
+    search_lang: 'en',
+    country: 'us',
+    result_filter: 'web',
+    text_decorations: true,
+    spellcheck: true
+  });
   
   // Real-time metrics
   const [currentCost, setCurrentCost] = useState(0);
@@ -866,8 +889,9 @@ const ChatInterface: React.FC = () => {
         console.log('🔍 Selected files:', selectedFiles.map(f => ({ name: f.name, type: f.type, size: f.size })));
       }
       
-      // Add system prompt for all modes if provided
-      if (systemPrompt.trim()) {
+      // Add system prompt unless in RAW testing (models-only + isolated)
+      const allowSystemPrompt = !(serviceMode === 'models-only' && isolatedTesting);
+      if (allowSystemPrompt && systemPrompt.trim()) {
         options.systemPrompt = systemPrompt.trim();
       }
       
@@ -892,6 +916,59 @@ const ChatInterface: React.FC = () => {
         console.log('🌤️ Location restrictions being sent:', selectedLocations);
       } else {
         console.log('❌ Location restrictions NOT sent - serviceMode:', serviceMode, 'selectedLocations length:', selectedLocations.length);
+      }
+
+      // Add web oracle trigger keywords for Platform AI Agents
+      if (serviceMode === 'custom-agents' && webTriggerKeywords.length > 0) {
+        options.webTriggerKeywords = webTriggerKeywords;
+        console.log('🔍 Web oracle trigger keywords being sent:', webTriggerKeywords);
+      } else {
+        console.log('❌ Web oracle trigger keywords NOT sent - serviceMode:', serviceMode, 'webTriggerKeywords length:', webTriggerKeywords.length);
+      }
+
+      // Add weather oracle trigger keywords for Platform AI Agents
+          if (serviceMode === 'custom-agents' && weatherTriggerKeywords.length > 0) {
+      options.weatherTriggerKeywords = weatherTriggerKeywords;
+      console.log('🌤️ Weather oracle trigger keywords being sent:', weatherTriggerKeywords);
+    } else {
+      console.log('❌ Weather oracle trigger keywords NOT sent - serviceMode:', serviceMode, 'weatherTriggerKeywords length:', weatherTriggerKeywords.length);
+    }
+
+    // Add translated keywords if available
+    if (serviceMode === 'custom-agents' && translatedWebKeywords) {
+      options.translatedWebKeywords = translatedWebKeywords;
+      console.log('🌍 Translated web keywords being sent:', translatedWebKeywords);
+    }
+    
+    if (serviceMode === 'custom-agents' && translatedWeatherKeywords) {
+      options.translatedWeatherKeywords = translatedWeatherKeywords;
+      console.log('🌤️ Translated weather keywords being sent:', translatedWeatherKeywords);
+    }
+
+    // Detection configs
+    if (serviceMode === 'custom-agents') {
+      options.detectionConfigs = {
+        web: webDetectionConfig,
+        weather: weatherDetectionConfig
+      };
+      console.log('🛠️ Detection configs sent:', options.detectionConfigs);
+    }
+
+    // Website restriction language behavior
+    if (serviceMode === 'custom-agents') {
+      options.restrictedSiteLanguage = {
+        mode: siteLanguageMode,
+        explicit: siteLanguageOverride || undefined
+      };
+      console.log('🌐 Restricted site language prefs:', options.restrictedSiteLanguage);
+    }
+
+      // Add Oraicle Search configuration for Platform AI Agents
+      if (serviceMode === 'custom-agents') {
+        options.oraicleSearchConfig = oraicleSearchConfig;
+        console.log('🔧 Oraicle Search config being sent:', oraicleSearchConfig);
+      } else {
+        console.log('❌ Oraicle Search config NOT sent - serviceMode:', serviceMode);
       }
 
       console.log('🔍 Final options being sent to sendMessage:', options);
@@ -1150,7 +1227,7 @@ const ChatInterface: React.FC = () => {
   };
 
   // Check if current model supports file uploads
-  const currentModelId = typeof selectedModel === 'string' ? selectedModel : selectedModel.id;
+  const currentModelId: string = typeof selectedModel === 'string' ? selectedModel : selectedModel.id;
   const modelSupportsFiles = supportsFileUpload(currentModelId);
   
   console.log('🔍 ChatInterface: Current model:', currentModelId);
@@ -1166,6 +1243,11 @@ const ChatInterface: React.FC = () => {
     let pdfParsingCost = 0;
     let visionUsageCost = 0;
     let totalSessionCost = 0;
+    let oracleTotalCost = 0;
+    let kbTotalCost = 0;
+    let hostingTotalCost = 0;
+    let kbTestingSeen = false;
+    let hostingTestingSeen = false;
     const oraclesUsed = new Set<string>();
     const modelsUsed = new Set<string>();
     let requests = 0;
@@ -1198,21 +1280,39 @@ const ChatInterface: React.FC = () => {
       if (msg.metadata?.totalSessionCost) {
         totalSessionCost = Math.max(totalSessionCost, msg.metadata.totalSessionCost);
       }
+      // Include oracle billing if provided
+      if (msg.metadata?.oracleBilling?.total_usd) {
+        totalSessionCost += msg.metadata.oracleBilling.total_usd;
+        oracleTotalCost += msg.metadata.oracleBilling.total_usd;
+      }
+
+      // Include KB and Hosting cost when not in testing epoch
+      const kbCost = Number(msg.metadata?.kbBilling?.total_cost_usd || 0);
+      const hostingCost = Number(msg.metadata?.hostingCost?.total_hosting_cost_usd || 0);
+      const kbTesting = Boolean(msg.metadata?.kbBilling?.testing_mode);
+      const hostingTesting = Boolean(msg.metadata?.hostingCost?.testing_mode);
+      if (kbTesting) { kbTestingSeen = true; } else { kbTotalCost += kbCost; totalSessionCost += kbCost; }
+      if (hostingTesting) { hostingTestingSeen = true; } else { hostingTotalCost += hostingCost; totalSessionCost += hostingCost; }
       
       console.log('🔍 Message cost/tokens:', { cost, tokens, metadata: msg.metadata });
       
-      // Oracles: metadata.oracleServices (array) or servicesUsed (legacy)
-      const oracles = Array.isArray(msg.metadata?.oracleServices)
+      // Oracles: prefer metadata.oracleServices; fallback to servicesUsed; then keys of oracleData
+      const oracles = Array.isArray(msg.metadata?.oracleServices) && msg.metadata?.oracleServices!.length > 0
         ? msg.metadata.oracleServices
-        : Array.isArray(msg.servicesUsed)
-        ? msg.servicesUsed
-        : [];
+        : (Array.isArray(msg.servicesUsed) && msg.servicesUsed!.length > 0
+            ? msg.servicesUsed
+            : (msg.metadata?.oracleData ? Object.keys(msg.metadata.oracleData) : []));
       oracles.forEach((o: string) => {
         oraclesUsed.add(o);
         if (!oracleStats[o]) oracleStats[o] = { calls: 0, tokens: 0, cost: 0 };
         oracleStats[o].calls++;
         oracleStats[o].tokens += tokens;
-        oracleStats[o].cost += cost;
+        // Cost for oracles comes from oracleBilling.by_service if available
+      });
+      const perService = (msg.metadata?.oracleBilling?.by_service as Record<string, number> | undefined) || {};
+      Object.entries(perService).forEach(([svc, amt]) => {
+        if (!oracleStats[svc]) oracleStats[svc] = { calls: 0, tokens: 0, cost: 0 };
+        oracleStats[svc].cost += Number(amt) || 0;
       });
       // Models: metadata.model or fallback
       if (msg.metadata?.model) {
@@ -1237,7 +1337,12 @@ const ChatInterface: React.FC = () => {
       modelStats,
       pdfParsingCost,
       visionUsageCost,
-      totalSessionCost: totalSessionCost || (totalCost + pdfParsingCost + visionUsageCost)
+      totalSessionCost: totalSessionCost || (totalCost + pdfParsingCost + visionUsageCost),
+      oracleTotalCost,
+      kbTotalCost,
+      hostingTotalCost,
+      kbTesting: kbTestingSeen,
+      hostingTesting: hostingTestingSeen
     };
   }, [messages]);
 
@@ -1253,6 +1358,8 @@ const ChatInterface: React.FC = () => {
               <button
                 onClick={() => setShowMobileSettings(true)}
                 className="p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white rounded-lg"
+                aria-label="Open settings"
+                title="Open settings"
               >
                 <Menu className="w-5 h-5" />
               </button>
@@ -1267,12 +1374,16 @@ const ChatInterface: React.FC = () => {
               <button
                 onClick={handleNewChat}
                 className="p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white rounded-lg"
+                aria-label="New chat"
+                title="New chat"
               >
                 <Plus className="w-5 h-5" />
               </button>
               <button
                 onClick={() => setIsHistoryOpen(true)}
                 className="p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white rounded-lg"
+                aria-label="Open history"
+                title="Open history"
               >
                 <History className="w-5 h-5" />
               </button>
@@ -1303,6 +1414,8 @@ const ChatInterface: React.FC = () => {
               <button 
                 onClick={() => setShowMobileSettings(false)}
                 className="p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded-lg"
+                aria-label="Close settings"
+                title="Close settings"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1322,7 +1435,7 @@ const ChatInterface: React.FC = () => {
                   AI Model
                 </label>
                 <ModelSelector 
-                  selectedModel={typeof selectedModel === 'string' ? selectedModel : selectedModel.id} 
+                  selectedModel={currentModelId} 
                   onModelChange={setSelectedModel}
                   selectedOracles={selectedServices}
                 />
@@ -1345,75 +1458,12 @@ const ChatInterface: React.FC = () => {
                 <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
                   AI Model (Tool-Supported)
                 </label>
-                <div className="bg-gray-50 dark:bg-gray-700/50 border border-gray-200 dark:border-gray-600 rounded-lg p-4">
-                  <div className="flex items-center space-x-2 mb-3">
-                    <div className="p-1.5 rounded-lg bg-purple-100 dark:bg-purple-900/50">
-                      <Shield className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-medium text-gray-900 dark:text-white">
-                        Platform AI Model
-                      </h4>
-                      <p className="text-xs text-gray-600 dark:text-gray-400">
-                        Select a model that supports tools and function calling
-                      </p>
-                    </div>
-                  </div>
-                  
-                  {/* Model Dropdown */}
-                  <div className="relative">
-                    <button
-                      onClick={() => setShowPlatformModelDropdown(!showPlatformModelDropdown)}
-                      className="w-full flex items-center justify-between p-3 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg text-left hover:border-purple-400 dark:hover:border-purple-400 transition-colors"
-                    >
-                      <div className="flex items-center space-x-3">
-                        <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-                        <span className="text-sm font-medium text-gray-900 dark:text-white">
-                          {selectedModel || '🚀 Llama 4 Maverick'}
-                        </span>
-                      </div>
-                      <ChevronDown className="w-4 h-4 text-gray-400" />
-                    </button>
-                    
-                    {/* Dropdown Menu */}
-                    {showPlatformModelDropdown && (
-                      <div className="absolute z-50 w-full mt-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-lg shadow-lg max-h-60 overflow-y-auto">
-                        {platformToolSupportedModels.map((model) => (
-                          <button
-                            key={model.id}
-                            onClick={() => {
-                              setSelectedModel(model.id);
-                              setShowPlatformModelDropdown(false);
-                            }}
-                            className="w-full flex items-center justify-between p-3 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors border-b border-gray-100 dark:border-gray-700 last:border-b-0"
-                          >
-                            <div className="flex items-center space-x-3">
-                              <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-                              <span className="text-sm font-medium text-gray-900 dark:text-white">
-                                {model.name}
-                              </span>
-                            </div>
-                            <div className="flex items-center space-x-2">
-                              <span className="text-xs text-gray-500 dark:text-gray-400">
-                                {model.provider}
-                              </span>
-                              <span className="text-xs bg-purple-100 dark:bg-purple-900/50 text-purple-600 dark:text-purple-400 px-2 py-1 rounded">
-                                Tools
-                              </span>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                  
-                  {/* Info Text */}
-                  <div className="mt-3 p-2 bg-purple-50 dark:bg-purple-900/20 rounded border border-purple-200 dark:border-purple-800">
-                    <p className="text-xs text-purple-700 dark:text-purple-300">
-                      🔧 Only models that support tools and function calling are shown for Platform AI Agents.
-                    </p>
-                  </div>
-                </div>
+                <ModelSelector
+                  selectedModel={typeof selectedModel === 'string' ? selectedModel : selectedModel.id}
+                  onModelChange={setSelectedModel}
+                  selectedOracles={selectedServices}
+                  toolSupportedOnly
+                />
               </div>
 
               {/* Knowledge Base Upload */}
@@ -1468,6 +1518,8 @@ const ChatInterface: React.FC = () => {
                             <button
                               onClick={() => handleRemoveFile(index)}
                               className="p-1 text-red-500 hover:text-red-700 rounded"
+                              aria-label={`Remove file ${file.name}`}
+                              title={`Remove file ${file.name}`}
                             >
                               <X className="w-3 h-3" />
                             </button>
@@ -1496,6 +1548,43 @@ const ChatInterface: React.FC = () => {
                 <WebsiteRestrictionSelector
                   selectedSites={selectedSites}
                   onSitesChange={setSelectedSites}
+                  languageMode={siteLanguageMode}
+                  languageOverride={siteLanguageOverride}
+                  onLanguageModeChange={setSiteLanguageMode}
+                  onLanguageOverrideChange={setSiteLanguageOverride}
+                  disabled={isLoading}
+                />
+              </div>
+
+              {/* Web Oracle Trigger Settings */}
+              <div>
+          <WebOracleTriggerSelector
+                  triggerKeywords={webTriggerKeywords}
+                  onTriggerKeywordsChange={setWebTriggerKeywords}
+            onTranslationComplete={setTranslatedWebKeywords}
+            detectionConfig={webDetectionConfig}
+            onDetectionConfigChange={setWebDetectionConfig}
+                  disabled={isLoading}
+                />
+              </div>
+
+              {/* Weather Oracle Trigger Settings */}
+              <div>
+          <WeatherTriggerSelector
+                  keywords={weatherTriggerKeywords}
+                  onKeywordsChange={setWeatherTriggerKeywords}
+            onTranslationComplete={setTranslatedWeatherKeywords}
+            detectionConfig={weatherDetectionConfig}
+            onDetectionConfigChange={setWeatherDetectionConfig}
+                  disabled={isLoading}
+                />
+              </div>
+
+              {/* Oraicle Search Configuration */}
+              <div>
+                <OraicleSearchConfigSelector
+                  config={oraicleSearchConfig}
+                  onConfigChange={setOraicleSearchConfig}
                   disabled={isLoading}
                 />
               </div>
@@ -1511,7 +1600,8 @@ const ChatInterface: React.FC = () => {
             </>
           )}
           
-          {/* System Prompt Selector - Industry Standard */}
+          {/* System Prompt Selector - Hidden in RAW testing (models-only + isolated) */}
+          {!(serviceMode === 'models-only' && isolatedTesting) && (
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
               System Prompt
@@ -1522,6 +1612,9 @@ const ChatInterface: React.FC = () => {
               <button
                 onClick={() => setShowSystemPromptDropdown(!showSystemPromptDropdown)}
                 className="w-full flex items-center justify-between p-3 text-sm border border-gray-200 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white hover:border-gray-300 dark:hover:border-gray-500 transition-colors"
+                aria-haspopup="listbox"
+                /* a11y note: some linters flag dynamic aria-expanded; omitting to avoid false-positives */
+                title="Select system prompt"
               >
                 <span className="truncate">
                   {(() => {
@@ -1610,6 +1703,8 @@ const ChatInterface: React.FC = () => {
                                 deleteSavedPrompt(saved.id);
                               }}
                               className="p-1 text-red-500 hover:text-red-700 dark:hover:text-red-400 rounded"
+                              title={`Delete ${saved.name}`}
+                              aria-label={`Delete ${saved.name}`}
                             >
                               <Trash2 className="w-3 h-3" />
                             </button>
@@ -1665,6 +1760,7 @@ const ChatInterface: React.FC = () => {
               </div>
             )}
           </div>
+          )}
 
           {/* Advanced Settings - Priority 1 Features - Hidden for Platform AI Agents */}
           {serviceMode !== 'custom-agents' && (
@@ -1824,7 +1920,7 @@ const ChatInterface: React.FC = () => {
             
           {/* Session Dashboard - Always Visible */}
           <SessionDashboard
-            selectedModel={selectedModel}
+            selectedModel={currentModelId}
             sessionStats={sessionStats}
           />
 
@@ -1884,7 +1980,7 @@ const ChatInterface: React.FC = () => {
               
               {/* Oracle Logo with improved spacing */}
               <div className="flex items-center">
-                <OraicleLogo isDarkMode={isDarkMode} />
+                <OraicleLogo isDarkMode={!!isDarkMode} />
               </div>
               
               {/* Industry Standard Back Button */}
@@ -2212,10 +2308,12 @@ const ChatInterface: React.FC = () => {
                           processingProgress={{}}
                         />
                         {/* Close button for the entire file upload area */}
-                        <button
+                <button
                           type="button"
                           onClick={() => setIsAttachmentAreaVisible(false)}
                           className="absolute top-2 right-2 p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+                  title="Close attachments"
+                  aria-label="Close attachments"
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -2237,6 +2335,8 @@ const ChatInterface: React.FC = () => {
                             type="button"
                             onClick={() => setIsAttachmentAreaVisible(false)}
                             className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 transition-colors"
+                            title="Close attachments"
+                            aria-label="Close attachments"
                           >
                             <X className="w-4 h-4" />
                           </button>
@@ -2300,21 +2400,16 @@ const ChatInterface: React.FC = () => {
                   placeholder={
                     isMobile 
                       ? (serviceMode === 'models-only' 
-                          ? `Ask anything - direct AI response${supportsFileUpload(selectedModel) ? ' • Upload files' : ''}`
-                          : `Ask your AI agent${supportsFileUpload(selectedModel) ? ' • Upload files' : ''}`)
+                          ? `Ask anything - direct AI response${supportsFileUpload(currentModelId) ? ' • Upload files' : ''}`
+                          : `Ask your AI agent${supportsFileUpload(currentModelId) ? ' • Upload files' : ''}`)
                       : (serviceMode === 'models-only' 
-                          ? `Ask anything - get direct AI responses with real-time data${supportsFileUpload(selectedModel) ? ' • Paste images or upload files' : ''}`
-                          : `Ask your AI agent${systemPrompt ? ': ' + systemPrompt.split('.')[0].substring(0, 30) + '...' : ' - powered by custom prompts and real-time data'}${supportsFileUpload(selectedModel) ? ' • Paste images or upload files' : ''}`)
+                          ? `Ask anything - get direct AI responses with real-time data${supportsFileUpload(currentModelId) ? ' • Paste images or upload files' : ''}`
+                          : `Ask your AI agent${systemPrompt ? ': ' + systemPrompt.split('.')[0].substring(0, 30) + '...' : ' - powered by custom prompts and real-time data'}${supportsFileUpload(currentModelId) ? ' • Paste images or upload files' : ''}`)
                   }
-                  className="w-full px-4 sm:px-6 py-2 sm:py-3 pr-14 sm:pr-16 bg-transparent text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 resize-none border-0 focus:ring-0 focus:outline-none font-medium text-base"
+                  className={`w-full px-4 sm:px-6 py-2 sm:py-3 pr-14 sm:pr-16 bg-transparent text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 resize-none border-0 focus:ring-0 focus:outline-none font-medium text-base leading-6 ${isMobile ? 'min-h-10 max-h-30' : 'min-h-11 max-h-40'}`}
                   rows={1}
                   disabled={isLoading}
                   maxLength={4000}
-                  style={{ 
-                    minHeight: isMobile ? '40px' : '44px', 
-                    lineHeight: '1.5',
-                    maxHeight: isMobile ? '120px' : '160px'
-                  }}
                 />
                 
                 {/* Modern Send Button - Mobile Optimized */}
@@ -2357,7 +2452,7 @@ const ChatInterface: React.FC = () => {
                         <kbd className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-700 rounded text-xs font-mono">⇧↵</kbd>
                         <span>new line</span>
                       </span>
-                      {supportsFileUpload(selectedModel) && (
+                      {supportsFileUpload(currentModelId) && (
                         <span className="flex items-center space-x-1">
                           <kbd className="px-1.5 py-0.5 bg-gray-100 dark:bg-gray-700 rounded text-xs font-mono">Ctrl+V</kbd>
                           <span>paste image</span>
@@ -2421,12 +2516,16 @@ const ChatInterface: React.FC = () => {
                 <button
                   onClick={handleRemoveFileFromPreview}
                   className="p-2 text-red-500 hover:text-red-700 dark:hover:text-red-400 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20"
+                  title="Remove file from preview"
+                  aria-label="Remove file from preview"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
                 <button
                   onClick={handleClosePreview}
                   className="p-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 rounded-lg"
+                  title="Close preview"
+                  aria-label="Close preview"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -2450,6 +2549,8 @@ const ChatInterface: React.FC = () => {
               <button
                 onClick={() => setShowSavePromptModal(false)}
                 className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded"
+                title="Close"
+                aria-label="Close"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2532,6 +2633,8 @@ const ChatInterface: React.FC = () => {
               <button
                 onClick={() => setShowKnowledgeBaseUpload(false)}
                 className="p-2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 rounded-lg transition-colors"
+                title="Close document upload"
+                aria-label="Close document upload"
               >
                 <X className="w-5 h-5" />
               </button>

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { ChevronDown, Check, Zap, TrendingDown, Clock, DollarSign, Search, Cloud, BarChart, Bitcoin, Code, Image, AlertCircle } from 'lucide-react';
+import { ChevronDown, Check, Zap, TrendingDown, Clock, DollarSign, Search, Cloud, BarChart, Bitcoin, Code, Image, AlertCircle, FileText } from 'lucide-react';
 import { ORAICLE_SERVICES, OraicleService } from '../utils/pricing/OraicleServicesPricing';
 
 interface OraicleServicesSelectorProps {
@@ -53,6 +53,7 @@ const OraicleServicesSelector: React.FC<OraicleServicesSelectorProps> = ({
       case 'crypto-oracle': return <Bitcoin className="w-4 h-4 text-orange-500" />;
       case 'code-oracle': return <Code className="w-4 h-4 text-purple-500" />;
       case 'image-oracle': return <Image className="w-4 h-4 text-pink-500" />;
+      case 'pdf-parser': return <FileText className="w-4 h-4 text-orange-500" />;
       default: return <Zap className="w-4 h-4" />;
     }
   };
@@ -73,6 +74,13 @@ const OraicleServicesSelector: React.FC<OraicleServicesSelectorProps> = ({
     return total + (service ? service.savings : 0);
   }, 0);
   const avgSavings = selectedCount > 0 ? Math.round(totalSavings / selectedCount) : 0;
+
+  // Build compact list of selected services for summary display
+  const selectedServiceObjects = selectedServices
+    .map((id) => ORAICLE_SERVICES[id])
+    .filter((s): s is NonNullable<typeof s> => Boolean(s));
+
+  const MAX_CHIPS = 3;
 
   const oracleServices = [
     {
@@ -104,15 +112,34 @@ const OraicleServicesSelector: React.FC<OraicleServicesSelectorProps> = ({
         disabled={disabled}
         className="w-full flex items-center justify-between px-3 py-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-left focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:opacity-50 disabled:cursor-not-allowed hover:border-gray-400 dark:hover:border-gray-500 transition-colors"
       >
-        <div className="flex items-center space-x-2">
-          <DollarSign className="w-4 h-4 text-blue-500" />
-          <div>
-            <div className="font-medium text-gray-900 dark:text-white">
+        <div className="flex items-center space-x-3 overflow-hidden">
+          <DollarSign className="w-4 h-4 text-blue-500 flex-shrink-0" />
+          <div className="min-w-0">
+            <div className="font-medium text-gray-900 dark:text-white truncate">
               {selectedCount} Service{selectedCount !== 1 ? 's' : ''} Selected
             </div>
             {selectedCount > 0 && (
-              <div className="text-xs text-green-600 dark:text-green-400">
-                {avgSavings}% savings
+              <div className="flex items-center gap-2 mt-1">
+                <div className="text-xs text-green-600 dark:text-green-400 whitespace-nowrap">
+                  {avgSavings}% savings
+                </div>
+                <div className="flex items-center gap-1 overflow-hidden">
+                  {selectedServiceObjects.slice(0, MAX_CHIPS).map((s) => (
+                    <span
+                      key={s.id}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs bg-gray-100 dark:bg-gray-600 text-gray-700 dark:text-gray-100 border border-gray-200 dark:border-gray-500 max-w-[8rem] truncate"
+                      title={s.name}
+                      aria-label={`Selected service: ${s.name}`}
+                    >
+                      {/* icon */}
+                      {getServiceIcon(s.id)}
+                      <span className="truncate">{s.name}</span>
+                    </span>
+                  ))}
+                  {selectedCount > MAX_CHIPS && (
+                    <span className="text-xs text-gray-500 dark:text-gray-300">+{selectedCount - MAX_CHIPS} more</span>
+                  )}
+                </div>
               </div>
             )}
           </div>

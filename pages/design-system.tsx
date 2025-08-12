@@ -1,4 +1,5 @@
-import DesignTokens from '../components/DesignSystem';
+import dynamic from 'next/dynamic';
+const DesignTokens = dynamic(() => import('../components/DesignSystem'), { ssr: false });
 
 export default function DesignSystemPage() {
   return (

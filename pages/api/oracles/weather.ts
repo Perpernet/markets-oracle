@@ -1,4 +1,7 @@
 import { NextApiRequest, NextApiResponse } from 'next';
+// Ultra-short burst cache for weather (dedupe identical requests across a few seconds)
+const WEATHER_CACHE = new Map<string, { timestamp: number; payload: any }>();
+const WEATHER_CACHE_TTL_MS = 5000; // 5s burst dedupe
 
 // WeatherAPI.com response interfaces
 interface WeatherLocation {
@@ -265,7 +268,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         break;
       case 'forecast':
         endpoint = 'forecast.json';
-        params.append('days', String(Math.min(options.days || 3, 10))); // Limit to max 10 days
+        // Duration detection: try to infer days from query text, fall back to options.days, then to 3
+        const requestedDays = (() => {
+          const daysMatch = query.match(/(\d+)\s*(day|days|dan|dana|jour|giorni|tage|дн)/i);
+          if (daysMatch) return Number(daysMatch[1]);
+          const weekMatch = /(week|nedelja|nedjelja|semana|settimana|woche)/i.test(query);
+          if (weekMatch) return 7;
+          return Number(options.days) || 3;
+        })();
+        params.append('days', String(Math.min(Math.max(1, requestedDays), 10))); // 1..10
         params.append('alerts', 'yes');
         break;
       case 'astronomy':
@@ -287,6 +298,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
     
+    // Burst cache check
+    const cacheKey = JSON.stringify({ endpoint, finalLocation, params: params.toString() });
+    const now = Date.now();
+    const cached = WEATHER_CACHE.get(cacheKey);
+    if (cached && now - cached.timestamp < WEATHER_CACHE_TTL_MS) {
+      console.log('⚡ weather burst cache hit');
+      return res.status(200).json(cached.payload);
+    }
+
     const response = await fetch(weatherUrl, {
       method: 'GET',
       headers: {
@@ -373,7 +393,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     // Return successful response with testing information
-    return res.status(200).json({
+    const payload = {
       data: weatherData,
                                       testing_info: {
          received_query: query,
@@ -393,7 +413,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         cost_usd: 0.005,
         timestamp: new Date().toISOString()
       }
-    });
+    };
+    WEATHER_CACHE.set(cacheKey, { timestamp: now, payload });
+    return res.status(200).json(payload);
 
   } catch (error) {
     console.error('❌ Weather Oracle error:', error);

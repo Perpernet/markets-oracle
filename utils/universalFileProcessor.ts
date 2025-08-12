@@ -35,6 +35,7 @@ export interface FileMetadata {
   // PDF parsing cost tracking
   pdfParsingCost?: number;
   pdfParsingTokens?: number;
+  ocrUsed?: boolean;
 }
 
 export interface StructuredData {
@@ -245,8 +246,8 @@ export class UniversalFileProcessor {
         console.log(`🚀 Using enhanced PDF processing for: ${file.name}`);
         
         // 📊 PDF PARSING COST TRACKING
-        const pdfParsingCost = 0.001; // $0.001 per PDF parse
-        console.log(`💰 PDF Parsing Cost: $${pdfParsingCost.toFixed(3)} per parse`);
+          const pdfParsingCost = 0.0; // Billing handled by pdf-parser oracle; universal processor is free
+          console.log(`💰 PDF Parsing Cost (universal pipeline): $${pdfParsingCost.toFixed(3)} (billing moved to pdf-parser oracle)`);
         
         try {
           const enhancedDocument = await enhancedPDFProcessor.processPDF(file, {
@@ -259,6 +260,45 @@ export class UniversalFileProcessor {
           
           const processingTime = Date.now() - startTime;
           
+          // Helper to normalize advanced table shapes into headers: string[], rows: string[][]
+          const normalizeAdvancedTable = (table: any) => {
+            const safeHeaders: string[] = Array.isArray(table?.headers)
+              ? table.headers.map((h: any) => String(h ?? ''))
+              : Array.isArray(table?.columns)
+                ? table.columns.map((h: any) => String(h ?? ''))
+                : [];
+
+            const normalizedRows: string[][] = [];
+            try {
+              if (Array.isArray(table?.rows)) {
+                for (const row of table.rows) {
+                  if (row && Array.isArray(row?.cells)) {
+                    normalizedRows.push(row.cells.map((cell: any) => String(cell?.content ?? cell ?? '')));
+                  } else if (Array.isArray(row)) {
+                    normalizedRows.push(row.map((c: any) => String(c ?? '')));
+                  }
+                }
+              } else if (Array.isArray(table?.data)) {
+                for (const row of table.data) {
+                  if (Array.isArray(row)) normalizedRows.push(row.map((c: any) => String(c ?? '')));
+                }
+              } else if (Array.isArray(table?.df)) {
+                for (const row of table.df) {
+                  if (Array.isArray(row)) normalizedRows.push(row.map((c: any) => String(c ?? '')));
+                }
+              }
+            } catch (e) {
+              console.warn('⚠️ Table normalization error (advancedData):', e);
+            }
+
+            return {
+              type: 'enhanced_table',
+              headers: safeHeaders,
+              rows: normalizedRows,
+              metadata: table?.metadata || {}
+            };
+          };
+
           const processedFile: ProcessedFile = {
             id: fileId,
             name: file.name,
@@ -270,12 +310,7 @@ export class UniversalFileProcessor {
               // Add enhanced table data
               tables: [
                 ...enhancedDocument.structuredData.tables,
-                ...enhancedDocument.advancedData.extractedTables.map(table => ({
-                  type: 'enhanced_table',
-                  headers: table.headers,
-                  rows: table.rows.map(row => row.cells.map(cell => cell.content)),
-                  metadata: table.metadata
-                }))
+                ...enhancedDocument.advancedData.extractedTables.map(normalizeAdvancedTable)
               ]
             },
             metadata: {
@@ -330,6 +365,7 @@ export class UniversalFileProcessor {
           }
           
           // Step 2: OCR processing for images (if any detected)
+          let ocrUsed = false;
           if (enhancedDocument.advancedData.detectedImages.length > 0) {
             try {
               console.log(`📸 OCR processing for ${enhancedDocument.advancedData.detectedImages.length} images`);
@@ -339,8 +375,8 @@ export class UniversalFileProcessor {
                   Buffer.from(image.data, 'base64'),
                   image.id,
                   {
-                    engine: 'llama-vision', // Use Llama Vision for better OCR
-                    visionModel: 'meta-llama/Llama-3.2-90B-Vision-Instruct',
+                    engine: 'qwen-vision',
+                    visionModel: 'Qwen/Qwen2.5-VL-32B-Instruct',
                     languages: ['eng', 'deu', 'fra', 'spa'],
                     confidenceThreshold: 0.6
                   }
@@ -349,6 +385,7 @@ export class UniversalFileProcessor {
                 if (ocrResult.extractedText) {
                   enhancedContent += `\n\n[Image ${image.id} - OCR Text]\n${ocrResult.extractedText}\n`;
                   console.log(`📸 OCR extracted ${ocrResult.metadata.wordCount} words from image ${image.id}`);
+                  ocrUsed = true;
                 }
               }
             } catch (ocrError) {
@@ -473,6 +510,7 @@ export class UniversalFileProcessor {
           // Update processed file with enhanced content
           processedFile.content = enhancedContent;
           processedFile.structuredData = enhancedStructuredData;
+          processedFile.metadata.ocrUsed = ocrUsed;
           
           // Cache the result
           this.processingCache.set(cacheKey, processedFile);

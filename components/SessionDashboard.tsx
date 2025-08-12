@@ -16,6 +16,11 @@ interface SessionDashboardProps {
     pdfParsingCost: number;
     visionUsageCost: number;
     totalSessionCost: number;
+    oracleTotalCost?: number;
+    kbTotalCost?: number;
+    hostingTotalCost?: number;
+    kbTesting?: boolean;
+    hostingTesting?: boolean;
   };
 }
 
@@ -163,6 +168,30 @@ const SessionDashboard: React.FC<SessionDashboardProps> = ({ selectedModel, sess
                   ${sessionStats.totalCost.toFixed(4)}
                 </span>
               </div>
+              {typeof sessionStats.oracleTotalCost === 'number' && sessionStats.oracleTotalCost > 0 && (
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-gray-600 dark:text-gray-400">Oracles:</span>
+                  <span className="text-amber-600 dark:text-amber-400 font-medium">
+                    ${sessionStats.oracleTotalCost.toFixed(4)}
+                  </span>
+                </div>
+              )}
+              {typeof sessionStats.kbTotalCost === 'number' && sessionStats.kbTotalCost > 0 && (
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-gray-600 dark:text-gray-400">Knowledge Base:</span>
+                  <span className="text-indigo-600 dark:text-indigo-400 font-medium">
+                    ${sessionStats.kbTotalCost.toFixed(4)}{sessionStats.kbTesting ? ' • testing epoch' : ''}
+                  </span>
+                </div>
+              )}
+              {typeof sessionStats.hostingTotalCost === 'number' && sessionStats.hostingTotalCost > 0 && (
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-gray-600 dark:text-gray-400">Hosting (estimate):</span>
+                  <span className="text-teal-600 dark:text-teal-400 font-medium">
+                    ${sessionStats.hostingTotalCost.toFixed(4)}{sessionStats.hostingTesting ? ' • testing epoch' : ''}
+                  </span>
+                </div>
+              )}
               {sessionStats.pdfParsingCost > 0 && (
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-gray-600 dark:text-gray-400">PDF Parsing:</span>

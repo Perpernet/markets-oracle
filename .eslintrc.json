@@ -1,0 +1,13 @@
+{
+  "extends": ["next/core-web-vitals"],
+  "overrides": [
+    {
+      "files": ["pages/_document.tsx", "pages/_app.tsx"],
+      "rules": {
+        "@next/next/apple-touch-icon": "off"
+      }
+    }
+  ]
+}
+
+
