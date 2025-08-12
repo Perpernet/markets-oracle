@@ -1478,7 +1478,7 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
               });
               break;
             case 'pdf-parser':
-              // Pass through uploaded files if available, else re-use last uploaded from session memory
+              // Send PDFs one-by-one to avoid Vercel payload limits, then combine
               const rawIncoming = (files || []) as any[];
               let pdfFiles = rawIncoming.filter((f: any) => String(f.name || '').toLowerCase().endsWith('.pdf'));
               if ((!pdfFiles || pdfFiles.length === 0) && Array.isArray(sessionState.lastUploadedFiles)) {
@@ -1487,15 +1487,51 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
                   console.log(`📎 Using ${pdfFiles.length} previously uploaded PDF file(s) from session memory`);
                 }
               }
-              oracleResponse = await fetch(`${baseUrl}/api/oracles/pdf-parser`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ 
-                  files: pdfFiles,
-                  ocr_enabled: typeof (req.body as any).ocr_enabled === 'boolean' ? (req.body as any).ocr_enabled : true,
-                  ocr_lang: (typeof (req.body as any).ocr_lang === 'string' && (req.body as any).ocr_lang.trim()) ? (req.body as any).ocr_lang.trim() : (process.env.PDF_OCR_LANG || 'eng')
-                })
-              });
+
+              const combined: any = {
+                success: true,
+                data: { results: [] as any[] },
+                billing: { request_id: `pdf_batch_${Date.now()}`, cost_usd: 0, files: 0, pages: 0, unit_price_per_page: 0.0015 },
+              };
+
+              for (const f of pdfFiles) {
+                try {
+                  const resp = await fetch(`${baseUrl}/api/oracles/pdf-parser`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      files: [f],
+                      ocr_enabled: typeof (req.body as any).ocr_enabled === 'boolean' ? (req.body as any).ocr_enabled : true,
+                      ocr_lang: (typeof (req.body as any).ocr_lang === 'string' && (req.body as any).ocr_lang.trim()) ? (req.body as any).ocr_lang.trim() : (process.env.PDF_OCR_LANG || 'eng'),
+                    }),
+                  });
+                  if (resp.ok) {
+                    const d = await resp.json();
+                    const results = d?.data?.results || [];
+                    if (Array.isArray(results)) combined.data.results.push(...results);
+                    const bill = d?.billing || d?.data?.billing;
+                    if (bill) {
+                      combined.billing.cost_usd += Number(bill.cost_usd || 0) || 0;
+                      combined.billing.files += Number(bill.files || results.length || 1) || 0;
+                      combined.billing.pages += Number(bill.pages || 0) || 0;
+                      if (bill.unit_price_per_page) combined.billing.unit_price_per_page = bill.unit_price_per_page;
+                    }
+                  } else {
+                    console.warn('PDF parser sub-call failed with status', resp.status);
+                  }
+                } catch (e) {
+                  console.warn('PDF parser sub-call error:', e);
+                }
+              }
+
+              // Provide a response-like shim to reuse downstream handling
+              oracleResponse = {
+                ok: true,
+                json: async () => combined,
+                text: async () => JSON.stringify(combined),
+              } as any;
+              // Also attach combined directly for immediate availability
+              oracleData['pdf-parser'] = combined;
               break;
               
             default:
