@@ -18,7 +18,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }
 
     // If Python microservice is available, prefer it
-    const pythonUrl = process.env.PDF_PARSER_URL || 'http://localhost:8080';
+    const pythonUrl = process.env.PDF_PARSER_URL; // must be set in env; no localhost fallback on Vercel
     try {
       const health = await fetch(`${pythonUrl}/health`, { timeout: 1000 as any });
       if (health.ok) {
