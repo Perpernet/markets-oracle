@@ -1478,6 +1478,17 @@ IMPORTANT: Always use markdown formatting. Never provide plain text responses wi
               });
               break;
             case 'pdf-parser':
+              // If client pre-parsed and provided results, use them directly to avoid re-uploading
+              if (Array.isArray((req.body as any).pdf_parser_results?.results)) {
+                const combined = {
+                  success: true,
+                  data: { results: (req.body as any).pdf_parser_results.results },
+                  billing: (req.body as any).pdf_parser_results.billing || { cost_usd: 0, files: (req.body as any).pdf_parser_results.results.length || 0, pages: 0, unit_price_per_page: 0.0015 },
+                };
+                oracleResponse = { ok: true, json: async () => combined, text: async () => JSON.stringify(combined) } as any;
+                oracleData['pdf-parser'] = combined;
+                break;
+              }
               // Send PDFs one-by-one to avoid Vercel payload limits, then combine
               const rawIncoming = (files || []) as any[];
               let pdfFiles = rawIncoming.filter((f: any) => String(f.name || '').toLowerCase().endsWith('.pdf'));

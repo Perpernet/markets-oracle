@@ -352,6 +352,34 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
       console.log('📎 Final processed files count:', processedFiles.length);
       console.log('📎 Processed files:', processedFiles.map(f => ({ name: f.name, type: f.type, size: f.size })));
       
+      // Pre-call external PDF parser when multiple PDFs are attached to avoid large payloads to Vercel
+      const pdfFilesOnly = processedFiles.filter((f: any) => String(f.name || '').toLowerCase().endsWith('.pdf'));
+      let preParsedPdfResults: any = null;
+      if (pdfFilesOnly.length > 1 && (options.oracleServices || []).includes('pdf-parser')) {
+        preParsedPdfResults = { results: [], billing: { cost_usd: 0, files: 0, pages: 0, unit_price_per_page: 0.0015 } };
+        for (const f of pdfFilesOnly) {
+          try {
+            const r = await fetch('/api/oracles/pdf-parser', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ files: [f], ocr_enabled: typeof options.ocr_enabled === 'boolean' ? options.ocr_enabled : true, ocr_lang: options.ocr_lang || 'eng' })
+            });
+            if (r.ok) {
+              const d = await r.json();
+              const res = d?.data?.results || [];
+              if (Array.isArray(res)) preParsedPdfResults.results.push(...res);
+              const bill = d?.billing || d?.data?.billing;
+              if (bill) {
+                preParsedPdfResults.billing.cost_usd += Number(bill.cost_usd || 0) || 0;
+                preParsedPdfResults.billing.files += Number(bill.files || res.length || 1) || 0;
+                preParsedPdfResults.billing.pages += Number(bill.pages || 0) || 0;
+                if (bill.unit_price_per_page) preParsedPdfResults.billing.unit_price_per_page = bill.unit_price_per_page;
+              }
+            }
+          } catch {}
+        }
+      }
+
       // Calculate total payload size
       const payload = {
         model: typeof selectedModel === 'string' ? selectedModel : selectedModel.id || selectedModel.name,
@@ -362,10 +390,12 @@ export const ChatProvider: React.FC<ChatProviderProps> = ({ children }) => {
           role: 'user',
           content: messageText
         }]),
-        files: processedFiles,
+        files: preParsedPdfResults ? processedFiles.filter((f: any) => !String(f.name || '').toLowerCase().endsWith('.pdf')) : processedFiles,
         oracleServices: options.oracleServices || [],
         serviceMode: options.serviceMode || 'models-only',
         systemPrompt: options.systemPrompt || undefined,
+        // If we pre-parsed PDFs, pass results to server to skip upload
+        pdf_parser_results: preParsedPdfResults || undefined,
         // Add advanced settings
         temperature: options.temperature || 0.3,
         // Add website restrictions for Platform AI Agents
